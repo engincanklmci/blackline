@@ -1,0 +1,2007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="description" content="BLACKLINE - a turn-based infiltration puzzle in one HTML file. Everything stays in your browser.">
+<title>BLACKLINE - turn-based infiltration puzzle</title>
+<style>
+/* ============ hi-vis industrial signage: concrete, structure black, three signal inks ============ */
+:root{
+  --ground:#E4E6E1; --panel:#F2F3F0; --ink:#14171A; --dim:#5B6469; --rule:#C1C5BE;
+  --acid:#C7F514; --blue:#1B47F5; --siren:#E5260F;
+  --fs:700 11px/1 var(--sans); --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --pad:12px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--ground);color:var(--ink);font-family:var(--sans)}
+body{-webkit-text-size-adjust:100%;overflow-wrap:break-word}
+button,input,select{font-family:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+#app{display:flex;flex-direction:column;min-height:100vh;max-width:1180px;margin:0 auto;padding:0 var(--pad) 22px}
+/* --- hazard stripe = the identity marker, drawn with gradients only --- */
+.stripe{height:8px;background:repeating-linear-gradient(135deg,var(--ink) 0 10px,var(--acid) 10px 20px)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 0 8px}
+#brand{display:flex;align-items:baseline;gap:8px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;font-size:13px}
+#brand b{font-size:17px;letter-spacing:.06em}
+#brand i{font-style:normal;color:var(--dim);font-size:10px;letter-spacing:.2em}
+#pills{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.pill{min-width:46px;min-height:44px;padding:0 10px;border:2px solid var(--ink);background:var(--panel);
+  font:var(--fs);letter-spacing:.12em;text-transform:uppercase;cursor:pointer;display:inline-flex;align-items:center;
+  justify-content:center;gap:5px}
+.pill[aria-pressed="true"]{background:var(--ink);color:var(--acid)}
+.pill:hover{background:var(--acid)}
+/* --- stage --- */
+#stage{display:flex;flex-direction:column;gap:12px;align-items:stretch}
+#fieldBox{width:100%;min-width:0;flex:0 0 auto}
+#fieldWrap{position:relative;margin:0 auto;border:2px solid var(--ink);background:var(--ground);
+  box-shadow:7px 7px 0 rgba(20,23,26,.13)}
+canvas{display:block;width:100%;height:auto;touch-action:manipulation}
+#flash{position:absolute;inset:0;pointer-events:none;background:var(--siren);opacity:0;transition:opacity .12s linear}
+#flash.on{opacity:.3}
+/* --- rail --- */
+#rail{min-width:0;flex:1 1 auto;display:flex;flex-direction:column;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:2px solid var(--ink);background:var(--panel);
+  padding:4px 8px;font:var(--fs);letter-spacing:.14em;text-transform:uppercase}
+.chip.hot{background:var(--acid)}
+.chip.cold{background:var(--blue);color:#fff}
+.chip.bad{background:var(--siren);color:#fff}
+#obj{font-weight:800;font-size:14px;letter-spacing:.02em}
+.meters{display:flex;flex-wrap:wrap;gap:6px}
+.meter{border:2px solid var(--ink);background:var(--panel);padding:5px 8px;min-height:44px;display:flex;
+  flex-direction:column;justify-content:center;gap:4px;flex:1 1 96px}
+.meter>span{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);font-weight:700}
+.pips{display:flex;gap:3px}
+.pip{width:13px;height:13px;border:2px solid var(--ink);background:transparent}
+.pip.f{background:var(--acid)}
+.pip.h{background:var(--siren);border-color:var(--siren)}
+.pip.n{background:var(--blue);border-color:var(--blue)}
+.num{font-family:var(--mono);font-weight:700;font-size:14px}
+#acts{display:flex;flex-wrap:wrap;gap:6px}
+.btn{min-height:44px;min-width:44px;padding:0 12px;border:2px solid var(--ink);background:var(--panel);
+  font:var(--fs);letter-spacing:.12em;text-transform:uppercase;cursor:pointer;flex:1 1 auto;
+  box-shadow:4px 4px 0 rgba(20,23,26,.16);transition:transform .07s ease,box-shadow .07s ease,background .12s}
+.btn:hover{background:var(--acid)}
+.btn:active{transform:translate(3px,3px);box-shadow:0 0 0 rgba(0,0,0,0)}
+.btn.go{background:var(--acid)}
+.btn.big{font-size:14px;padding:12px 14px;letter-spacing:.14em;justify-content:flex-start;text-align:left}
+.btn.warn{background:var(--panel)}
+.btn[disabled]{opacity:.4;cursor:not-allowed;box-shadow:none}
+.btn i{font-style:normal;font-family:var(--mono);color:var(--dim);margin-left:6px}
+#log{border-left:4px solid var(--ink);background:var(--panel);padding:6px 8px;min-height:66px;
+  display:flex;flex-direction:column;gap:3px;font-size:11.5px;font-weight:600}
+#log div{display:flex;gap:6px;align-items:baseline}
+#log b{font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.06em}
+#log div.hit{color:var(--siren)}
+#log div.good{color:var(--blue)}
+.privacy{font-size:11px;color:var(--dim);font-weight:600;letter-spacing:.02em;line-height:1.45}
+/* --- screens --- */
+.scr{position:fixed;left:0;right:0;bottom:0;top:var(--head,0px);z-index:30;background:rgba(228,230,225,.97);overflow:auto;
+  display:flex;justify-content:center;align-items:flex-start;padding:14px var(--pad) 30px}
+.scr[hidden]{display:none}
+.card{width:100%;max-width:640px;border:2px solid var(--ink);background:var(--panel);
+  box-shadow:9px 9px 0 rgba(20,23,26,.15);padding:0 0 16px}
+.card>.hd{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:2px solid var(--ink);
+  background:var(--ink);color:var(--panel)}
+.card>.hd h2{margin:0;font-size:16px;letter-spacing:.18em;text-transform:uppercase;font-weight:800}
+.card>.hd .tag{margin-left:auto;font:700 10px/1 var(--sans);letter-spacing:.18em;color:var(--acid);text-transform:uppercase}
+.card>.bd{padding:14px}
+h3.mk{margin:16px 0 8px;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim)}
+h3.mk:first-child{margin-top:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.stack{display:flex;flex-direction:column;gap:8px}
+.kv{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--rule);padding:7px 2px;
+  font-size:13px;font-weight:700}
+.kv b{font-family:var(--mono)}
+.kv.pos b{color:var(--blue)}
+.kv.neg b{color:var(--siren)}
+p.rd{margin:0 0 9px;font-size:13px;line-height:1.55;max-width:62ch}
+p.rd b{background:var(--acid);padding:0 3px}
+.nb{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+input.f{min-height:44px;flex:1 1 130px;min-width:0;border:2px solid var(--ink);background:#fff;padding:0 10px;
+  font:700 14px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg .btn{flex:0 0 auto}
+table.bt{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12.5px}
+table.bt th{text-align:left;font:700 9.5px/1.4 var(--sans);letter-spacing:.14em;text-transform:uppercase;
+  color:var(--dim);border-bottom:2px solid var(--ink);padding:6px 4px}
+table.bt td{padding:7px 4px;border-bottom:1px solid var(--rule);font-weight:600;overflow-wrap:anywhere}
+table.bt td.n{font-family:var(--mono);text-align:right}
+table.bt tr.me td{background:var(--acid)}
+table.bt tr:first-child td{font-weight:800}
+.mods{display:flex;flex-direction:column;gap:8px}
+.mod{display:flex;gap:10px;align-items:flex-start;text-align:left;border:2px solid var(--ink);background:#fff;
+  padding:10px 12px;cursor:pointer;min-height:44px;box-shadow:4px 4px 0 rgba(20,23,26,.16)}
+.mod:hover{background:var(--acid)}
+.mod .kb{flex:0 0 auto;width:24px;height:24px;border:2px solid var(--ink);background:var(--ink);color:var(--acid);
+  display:flex;align-items:center;justify-content:center;font:700 12px/1 var(--mono)}
+.mod s{display:block;text-decoration:none;font-size:11.5px;color:var(--dim);font-weight:600;margin-top:3px;line-height:1.45}
+.mod strong{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+.rankbox{border:2px solid var(--ink);padding:10px 12px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;
+  background:var(--acid)}
+.rankbox em{font-style:normal;font-size:22px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.rankbox span{font:700 10px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink)}
+.ladder{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.ladder i{font-style:normal;font:700 9px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;
+  border:2px solid var(--rule);padding:5px 6px;color:var(--dim)}
+.ladder i.on{border-color:var(--ink);background:var(--ink);color:var(--acid)}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:6px}
+.keys div{font-size:12px;font-weight:600;display:flex;gap:7px;align-items:center}
+kbd{font:700 10px/1 var(--mono);border:2px solid var(--ink);border-bottom-width:3px;padding:5px 6px;background:#fff;
+  min-width:26px;text-align:center;display:inline-block}
+/* --- briefing bar --- */
+#brief{position:fixed;left:0;right:0;bottom:0;z-index:26;background:var(--ink);color:var(--panel);
+  padding:10px var(--pad) 12px;box-shadow:0 -6px 0 rgba(20,23,26,.1)}
+#brief[hidden]{display:none}
+#brief .step{font:800 10px/1 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--acid)}
+#brief p{margin:6px 0 9px;font-size:13.5px;line-height:1.5;font-weight:600;max-width:70ch}
+#brief .btn{background:var(--panel)}
+#brief .btn.go{background:var(--acid);color:var(--ink)}
+#toast{position:fixed;left:50%;bottom:78px;transform:translateX(-50%);z-index:40;pointer-events:none;
+  background:var(--ink);color:var(--acid);font:800 11px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;
+  padding:9px 12px;opacity:0;transition:opacity .16s ease;max-width:92vw;text-align:center}
+#toast.on{opacity:1}
+@media (min-width:720px) and (min-height:600px){
+  #stage{flex-direction:row;align-items:flex-start}
+  #fieldBox{width:auto;flex:1 1 auto;min-width:0}
+  #rail{max-width:290px;min-width:230px}
+  #app{padding-bottom:26px}
+  .card{max-width:700px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
+}
+body.rm *{transition:none!important;animation:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="stripe" aria-hidden="true"></div>
+  <header>
+    <div id="brand">Upstate <b>Blackline</b> <i>v1.0.0</i></div>
+    <div id="pills">
+      <button class="pill" id="langBtn" aria-label="Language">EN</button>
+      <button class="pill" id="soundBtn" aria-pressed="false" aria-label="Sound">SND</button>
+      <button class="pill" id="motionBtn" aria-pressed="false" aria-label="Reduced motion">MOT</button>
+      <button class="pill" id="helpBtn" aria-label="How to play">?</button>
+      <button class="pill" id="boardBtn" aria-label="Leaderboards">TOP</button>
+    </div>
+  </header>
+  <main id="stage">
+    <div id="fieldBox">
+      <div id="fieldWrap">
+        <canvas id="cv" width="420" height="420" role="img"
+          aria-label="Vault sector grid. Use arrow keys to move the probe, space to end the turn."></canvas>
+        <div id="flash" aria-hidden="true"></div>
+      </div>
+    </div>
+    <aside id="rail" aria-label="Status">
+      <div class="row" id="hudTop">
+        <span class="chip hot" id="secChip">S1</span>
+        <span class="chip" id="seedChip">SEED</span>
+        <span class="chip" id="modeChip">RUN</span>
+      </div>
+      <div id="obj">objective</div>
+      <div class="meters">
+        <div class="meter"><span id="apLbl">action</span><div class="pips" id="apPips" role="status"></div></div>
+        <div class="meter"><span id="intLbl">hull</span><div class="pips" id="intPips" role="status"></div></div>
+        <div class="meter"><span id="coreLbl">cores</span><div class="num" id="coreNum">0/0</div></div>
+        <div class="meter"><span id="turnLbl">turn</span><div class="num" id="turnNum">1</div></div>
+      </div>
+      <div id="acts">
+        <button class="btn go" id="endBtn">end turn<i>SPC</i></button>
+        <button class="btn" id="pulseBtn">pulse<i>Q</i></button>
+        <button class="btn" id="rewindBtn">rewind<i>R</i></button>
+        <button class="btn" id="stopBtn">abort</button>
+      </div>
+      <div id="log" role="log" aria-live="polite" aria-label="Event feed"></div>
+      <div class="privacy" id="railNote"></div>
+    </aside>
+  </main>
+</div>
+
+<div id="brief" hidden>
+  <div class="step" id="briefStep">briefing 1/5</div>
+  <p id="briefText" aria-live="polite"></p>
+  <div class="row">
+    <button class="btn go" id="briefNext">next</button>
+    <button class="btn" id="briefSkip">skip to menu</button>
+  </div>
+</div>
+
+<div class="scr" id="scr-menu" role="dialog" aria-label="Main menu">
+  <div class="card">
+    <div class="stripe" aria-hidden="true"></div>
+    <div class="hd"><h2 id="mTitle">blackline</h2><span class="tag" id="mTag">sector protocol</span></div>
+    <div class="bd stack">
+      <div class="rankbox"><em id="mRank">intern</em><span id="mRankLbl">best 0</span><span id="mGap"></span></div>
+      <div class="row" style="gap:8px">
+        <button class="btn go big" id="mRun">new run<i>DAILY</i></button>
+        <button class="btn big" id="mDrill">drill<i>PRACTICE</i></button>
+      </div>
+      <div class="row">
+        <button class="btn big" id="mBoard">boards</button>
+        <button class="btn big" id="mTour">briefing</button>
+      </div>
+      <div class="privacy" id="runNote"></div>
+      <h3 class="mk" id="mSeedH">seed</h3>
+      <div class="nb">
+        <label class="sr" id="seedL" for="seedIn">seed</label>
+        <input class="f" id="seedIn" maxlength="7" placeholder="DAILY" autocomplete="off">
+        <button class="btn" id="seedGo">run seed</button>
+        <button class="btn" id="seedRoll">roll</button>
+      </div>
+      <h3 class="mk" id="mNickH">nickname</h3>
+      <div class="nb">
+        <label class="sr" id="nickL" for="nickIn">nickname</label>
+        <input class="f" id="nickIn" maxlength="14" placeholder="NO NAME" autocomplete="off">
+        <button class="btn" id="nickGo">save</button>
+      </div>
+      <div class="privacy" id="mPriv"></div>
+    </div>
+  </div>
+</div>
+
+<div class="scr" id="scr-clear" role="dialog" aria-label="Sector report">
+  <div class="card">
+    <div class="stripe" aria-hidden="true"></div>
+    <div class="hd"><h2 id="cTitle">sector clear</h2><span class="tag" id="cTag">S1</span></div>
+    <div class="bd stack"><div class="stack" id="cBreak"></div>
+      <div class="row"><button class="btn go big" id="cNext">continue</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="scr" id="scr-lost" role="dialog" aria-label="Sector lost">
+  <div class="card">
+    <div class="stripe" aria-hidden="true"></div>
+    <div class="hd"><h2 id="lTitle">sector lost</h2><span class="tag" id="lTag">HULL 0</span></div>
+    <div class="bd stack">
+      <p class="rd" id="lWhy"></p>
+      <div class="stack" id="lBreak"></div>
+      <div class="row"><button class="btn go big" id="lRetry">retry sector</button>
+        <button class="btn big warn" id="lEnd">close run</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="scr" id="scr-mod" role="dialog" aria-label="Uplink">
+  <div class="card">
+    <div class="stripe" aria-hidden="true"></div>
+    <div class="hd"><h2 id="uTitle">uplink</h2><span class="tag" id="uTag">1 / 4</span></div>
+    <div class="bd stack">
+      <p class="rd" id="uLead"></p>
+      <div class="mods" id="uList"></div>
+      <button class="btn" id="uSkip">skip for points</button>
+    </div>
+  </div>
+</div>
+
+<div class="scr" id="scr-over" role="dialog" aria-label="Run report">
+  <div class="card">
+    <div class="stripe" aria-hidden="true"></div>
+    <div class="hd"><h2 id="oTitle">run closed</h2><span class="tag" id="oTag">SEED</span></div>
+    <div class="bd stack">
+      <div class="rankbox"><em id="oRank">intern</em><span id="oScore">0</span><span id="oGap"></span></div>
+      <div class="ladder" id="oLadder"></div>
+      <div class="stack" id="oBreak"></div>
+      <h3 class="mk" id="oNickH">save to boards</h3>
+      <div class="nb"><label class="sr" id="oNickL" for="oNick">nickname</label>
+        <input class="f" id="oNick" maxlength="14" autocomplete="off">
+        <button class="btn go" id="oSave">log run</button></div>
+      <div class="privacy" id="oPriv"></div>
+      <div class="row"><button class="btn go big" id="oAgain">new run</button>
+        <button class="btn big" id="oMenu">menu</button>
+        <button class="btn big" id="oBoard">boards</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="scr" id="scr-board" role="dialog" aria-label="Leaderboards">
+  <div class="card">
+    <div class="stripe" aria-hidden="true"></div>
+    <div class="hd"><h2 id="bTitle">boards</h2><span class="tag" id="bTag">LOCAL</span></div>
+    <div class="bd">
+      <div class="seg" id="bTabs" role="group" aria-label="Board view"></div>
+      <div style="margin-top:10px"><table class="bt" id="bTable"><thead><tr id="bHead"></tr></thead>
+        <tbody id="bBody"></tbody></table></div>
+      <div class="nb" style="margin-top:12px"><button class="btn" id="bClose">back</button>
+        <button class="btn" id="bWipe">erase all</button></div>
+      <div class="privacy" id="bPriv" style="margin-top:10px"></div>
+    </div>
+  </div>
+</div>
+
+<div class="scr" id="scr-help" role="dialog" aria-label="How to play">
+  <div class="card">
+    <div class="stripe" aria-hidden="true"></div>
+    <div class="hd"><h2 id="hTitle">how to play</h2><span class="tag">BLACKLINE</span></div>
+    <div class="bd stack" id="hBody"></div>
+    <div class="bd stack" style="padding-top:0">
+      <h3 class="mk" id="hKeysH">keys</h3>
+      <div class="keys" id="hKeys"></div>
+      <div class="row" style="margin-top:12px"><button class="btn go" id="hClose">close</button>
+        <button class="btn" id="hTour">briefing</button></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+/* ============================================================================
+   BLACKLINE - turn-based infiltration puzzle. One file, no dependencies.
+   ==========================================================================*/
+const KEY = "blackline-v1";
+const VERSION = "1.0.0";
+
+/* ---------------- tuning: every number the design contract promises ------- */
+const TUNE = {
+  ap: 3, costStep: 1, costDash: 2, costPulse: 2,
+  hull: 5, hitCapTurn: 1, rewinds: 2, pulses: 3, stun: 2,
+  retries: 2, sectors: 5, aggro: 5,
+  scBase: 120, scCore: 60, scTurn: 50, scHull: 40, scNoHit: 100, scIdx: 60, scHit: -70,
+  scRetry: -250, scSkip: 120, scMod: 100, multPerBonus: 0.15,
+  animSlide: 220, animPop: 150
+};
+const RANKS = [
+  { s: 0,    en: "INTERN",     tr: "STAJYER" },
+  { s: 600,  en: "COURIER",    tr: "KURYE" },
+  { s: 1200, en: "SAFECRACK",  tr: "KASA FARESİ" },
+  { s: 2000, en: "RUNNER",     tr: "KOŞUCU" },
+  { s: 2900, en: "SPECTRE",    tr: "HAYALET" },
+  { s: 3800, en: "OPERATIVE",  tr: "ÖZEL GÖREVLİ" },
+  { s: 4800, en: "ARCHITECT",  tr: "MİMAR" },
+  { s: 6000, en: "BLACKLINE",  tr: "KARA HAT" }
+];
+const SECS = [
+  { w: 6, h: 6, sent: 1, range: 2, rail: 2, cores: 2, seek: 0, tur: 0, walls: 4, par: 9 },
+  { w: 6, h: 6, sent: 2, range: 2, rail: 3, cores: 2, seek: 0, tur: 0, walls: 5, par: 11 },
+  { w: 7, h: 7, sent: 2, range: 3, rail: 3, cores: 3, seek: 1, tur: 0, walls: 7, par: 14 },
+  { w: 7, h: 7, sent: 3, range: 3, rail: 3, cores: 3, seek: 1, tur: 1, walls: 8, par: 16 },
+  { w: 7, h: 7, sent: 3, range: 3, rail: 4, cores: 4, seek: 2, tur: 2, walls: 9, par: 19 }
+];
+const MODS = [
+  { id: "ap",     en: "SECOND WIND",   tr: "İKİNCİ NEFES",       den: "+1 action point every turn.",                dtr: "Her sırada +1 eylem puanı." },
+  { id: "light",  en: "LIGHT STEP",    tr: "HAFİF ADIM",    den: "Dash costs 1 action instead of 2.",           dtr: "Dash 2 yerine 1 eylem harcar." },
+  { id: "plate",  en: "ARMOUR PLATE",  tr: "ZIRH PLAKA",    den: "+1 max hull, and repair 1 hull right now.",   dtr: "+1 en fazla gövde, hemen 1 gövde onarımı." },
+  { id: "wide",   en: "WIDE PULSE",    tr: "GENİŞ DARBE",   den: "+2 pulse charges, pulse reaches 1 tile more.", dtr: "+2 darbe hakkı, darbe 1 kare daha uzağa." },
+  { id: "spare",  en: "SPARE CIRCUIT", tr: "YEDEK DEVRE",   den: "+1 rewind in every sector.",                  dtr: "Her bölümde +1 geri alma." },
+  { id: "bonus",  en: "BONUS RELAY",   tr: "BONUS ROLES",   den: "+15% score for the rest of the run.",         dtr: "Koşunun sonuna kadar %15 puan." },
+  { id: "shield", en: "HALO SHIELD",   tr: "HALO KALKAN",   den: "The first hit in each sector is ignored.",    dtr: "Her bölümdeki ilk vuruş sayılmaz." }
+];
+/* ---------------- i18n: every string in both languages ------------------- */
+const L = {
+  en: {
+    tagline: "sector protocol",
+    action: "action", hull: "hull", cores: "cores", turn: "turn",
+    endTurn: "end turn", pulse: "pulse", rewind: "rewind", abort: "abort",
+    sec: "S", gateOpen: "GATE OPEN", gateLocked: "gate locked",
+    objCores: (n, t) => "take " + n + " of " + t + " cores",
+    objGate: "all cores in — reach the gate",
+    // header / common
+    boards: "boards", howto: "how to play", back: "back", close: "close", menu: "menu",
+    nickname: "nickname", save: "save", seed: "seed", roll: "roll", runSeed: "run seed",
+    best: "best", gapTo: (r, s) => "next " + r + " in " + s, topRank: "top rank",
+    priv: "Everything lives in this browser only: one storage key, no account, no upload, " +
+          "no analytics, no cookie. Erasing the boards deletes your data on this device.",
+    nickSet: (n) => "name saved: " + n, nickEmpty: "pick a name first",
+    nickLong: "14 characters max",
+    // accessible names, every one localised
+    aLang: "Language", aSound: "Sound", aMotion: "Reduced motion", aHelp: "How to play", aBoard: "Leaderboards",
+    aGrid: "Vault sector grid. Arrow keys move the probe, space ends the turn.",
+    aRail: "Run status", aLog: "Event feed", aActs: "Turn actions", aTabs: "Board view",
+    aMenu: "Main menu", aClear: "Sector report", aLost: "Sector lost", aMod: "Uplink reward",
+    aOver: "Run report", aBoardDlg: "Leaderboards", aHelpDlg: "How to play", aPause: "Paused",
+    // menu
+    newRun: "new run", daily: "daily", drill: "drill", practice: "practice", briefing: "briefing",
+    runNote: "A run uses today's seed so the daily board is fair. Drill never gets logged.",
+    // briefing steps
+    brief: [
+      ["move", "Tap the hi-vis tile next to the probe. That is one step and it costs 1 action point."],
+      ["look", "Red hatching means the tile burns you when the turn ends. Standing there is never forced — the picture is the rule."],
+      ["end", "Press END TURN. The sentry walks its rail, then its beam sweeps. Watch it move before you plan."],
+      ["dash", "You have 3 actions a turn. Tapping two tiles away in a straight line dashes for 2. Use it to cross a beam."],
+      ["core", "Take every core, then the gate opens. Fewer turns pay more; the par for this room is 9."],
+      ["done", "Clear the room. After five sectors you pick one upgrade per room — that is the whole game."]
+    ],
+    next: "next", skipMenu: "skip to menu", finish: "finish",
+    // in-run
+    noAp: "no actions left — end the turn", blocked: "blocked", tooFar: "too far",
+    pulseNo: "pulse needs 2 actions and a charge", pulseOk: (n) => "pulse: " + n + " unit(s) frozen for 2 turns",
+    pulseNone: "nothing in pulse range", rewound: "turn rewound", rewindNo: "no rewinds left",
+    coreTaken: (n, t) => "core logged " + n + "/" + t, gateNow: "gate is open",
+    hitBeam: "sentry beam caught the probe", hitSeek: "seeker made contact", hitTur: "turret line swept through",
+    hitCap: "one hit per turn, max", shieldUp: "halo shield ate the hit",
+    sectorClear: "sector clear", sectorLost: "sector lost", hull0: "HULL 0",
+    lostWhy: "Your hull hit zero, so the sector restarted from the door. The layout is the same seed, " +
+             "so the route you were trying still works — only the timing was wrong. You keep " +
+             "your score and your upgrades.",
+    retry: "retry sector", closeRun: "close run", retriesLeft: (n) => n + " retry(ies) left in this run",
+    // report rows
+    rBase: "sector base", rCores: "cores", rTurns: (t, p) => "turns under par (" + t + " / par " + p + ")",
+    rHull: "hull left", rClean: "no hits taken", rSteps: "sector depth", rMod: "upgrades",
+    rRetry: "sector retries", rTotal: "run total", rMult: "bonus relay",
+    rTurnsTotal: "total turns", rHit: "hits taken", rReport: "run report",
+    rTime: "elapsed", rSeed: "seed", rBoard: "board",
+    logged: "written to the boards", notLogged: "drill run — not logged",
+    newBest: "new personal best", promoted: (r) => "promoted to " + r,
+    runDone: "run complete", runClosed: "run closed out", runDoneSub: "all five sectors behind you",
+    runClosedSub: "the vault sealed you in", again: "new run", logRun: "log run",
+    logHint: "Add a name to write this run to the boards.",
+    alreadyLogged: "this run is already on the boards",
+    // uplink
+    uplink: "uplink", lead: "Pick one upgrade. It applies for the rest of the run and nothing else changes.",
+    pickSkip: "skip for points", gotMod: (m) => "installed: " + m,
+    // boards
+    bTabs: { best: "best score", deep: "deepest", fast: "fewest turns", today: "today", seed: "this seed", drill: "drill" },
+    bDesc: {
+      best: "Highest run score ever logged on this device.",
+      deep: "Furthest sector reached, then score.",
+      fast: "Full five-sector runs ranked by total turns. Turns are the real mastery stat.",
+      today: "Runs logged today, on the daily seed.",
+      seed: "Runs on the seed you are playing now — compare like for like.",
+      drill: "Practice runs. Kept apart from ranked boards on purpose."
+    },
+    thRank: "#", thName: "name", thScore: "score", thDetail: "detail",
+    thSector: "sector", thTurns: "turns", thWhen: "when",
+    empty: "no entries yet — finish a run and log it",
+    youAre: (n) => "you are #" + n, erased: "all boards erased",
+    confirmWipe: "tap again to erase everything",
+    // help
+    hRules: [
+      "<b>BLACKLINE</b> is a turn-based infiltration puzzle. Nothing moves until you end the turn, " +
+      "so there is no timing to fail at.",
+      "Each sector: take every <b>core</b>, then step onto the <b>gate</b>. Five sectors make a run.",
+      "You get <b>3 actions</b> a turn. Step = 1. Dash two tiles in a line = 2. Pulse = 2 and it freezes " +
+      "adjacent units for 2 turns. <b>Rewind</b> is free and undoes the whole last turn.",
+      "The red hatching is exact, not a hint. The game runs the real end-of-turn sequence for every tile " +
+      "and paints the ones that would cost hull. If a tile is not hatched, standing there is safe.",
+      "Hazards: <b>sentries</b> walk a dashed rail and sweep a straight beam, <b>seekers</b> step one tile " +
+      "toward you when they are within 5 tiles, <b>turrets</b> fire along a line every other turn.",
+      "Damage is capped at <b>1 hit per turn</b> and you start with <b>5 hull</b>. If the hull empties the " +
+      "sector restarts — you get <b>2 retries</b> per run before the run ends. Losing a sector is a lesson, " +
+      "not a punishment.",
+      "<b>Difficulty ramps inside the run.</b> Sector one has a single slow sentry and two cores. There is " +
+      "no hard mode to select by accident.",
+      "Made in Istanbul by one person as <b>Upstate Interactive</b>. Design, code, art direction and tuning: " +
+      "Engincan Kelemci. Development was AI-assisted for boilerplate and test passes; the design and every " +
+      "tuning call are human. Every visual is drawn on canvas and every sound is synthesised at runtime, so " +
+      "this build contains no AI-generated images, audio or other downloaded media."
+    ],
+    hCtrl: [
+      ["arrows / WASD", "step one tile (1 action)"],
+      ["shift + arrow", "dash two tiles (2 actions)"],
+      ["space", "end turn"],
+      ["q", "pulse stun"],
+      ["r", "rewind last turn"],
+      ["1 / 2 / 3", "pick an upgrade"],
+      ["b", "boards"], ["h", "this card"], ["l", "language"], ["m", "sound"], ["v", "motion"],
+      ["esc", "walk back"]
+    ],
+    keysTitle: "keys",
+    // toasts / log
+    logSector: (n) => "sector " + n + " open", logAbort: "run abandoned",
+    soundOn: "sound on", soundOff: "muted", langNow: "English", motionOn: "motion on", motionOff: "motion reduced",
+    modeRun: "run", modeDrill: "drill"
+  },
+  tr: {
+    tagline: "sektör protokolü",
+    action: "eylem", hull: "gövde", cores: "çekirdek", turn: "tur",
+    endTurn: "sırayı bitir", pulse: "darbe", rewind: "geri al", abort: "bırak",
+    sec: "B", gateOpen: "KAPI AÇIK", gateLocked: "kapı kilitli",
+    objCores: (n, t) => t + " çekirdekten " + n + " tanesini al",
+    objGate: "çekirdekler tamam — kapıya ulaş",
+    boards: "tablolar", howto: "nasıl oynanır", back: "geri", close: "kapat", menu: "menü",
+    nickname: "takma ad", save: "kaydet", seed: "tohum", roll: "at", runSeed: "tohumu oynat",
+    best: "en iyi", gapTo: (r, s) => "sonraki rütbe " + r + " (" + s + " puan)", topRank: "en yüksek rütbe",
+    priv: "Her şey yalnızca bu tarayıcıda kalır: tek bir depolama anahtarı, hesap yok, yükleme yok, " +
+          "analiz yok, çerez yok. Tabloları silmek bu cihazdaki verini siler.",
+    nickSet: (n) => "ad kaydedildi: " + n, nickEmpty: "önce bir ad seç",
+    nickLong: "en fazla 14 karakter",
+    aLang: "Dil", aSound: "Ses", aMotion: "Hareketi azalt", aHelp: "Nasıl oynanır", aBoard: "Sıralamalar",
+    aGrid: "Kasa sektörü ızgarası. Ok tuşları probu hareket ettirir, boşluk turu bitirir.",
+    aRail: "Koşu durumu", aLog: "Olay akışı", aActs: "Tur eylemleri", aTabs: "Tablo görünümü",
+    aMenu: "Ana menü", aClear: "Sektör raporu", aLost: "Sektör kaybedildi", aMod: "Aktarım ödülü",
+    aOver: "Koşu raporu", aBoardDlg: "Sıralamalar", aHelpDlg: "Nasıl oynanır", aPause: "Duraklatıldı",
+    newRun: "yeni koşu", daily: "günlük", drill: "prova", practice: "alıştırma", briefing: "brifing",
+    runNote: "Koşu günün tohumunu kullanır, böylece günlük tablo adil olur. Prova hiçbir tabloya yazılmaz.",
+    brief: [
+      ["move", "Sondajın yanındaki flüoresan kareye dokun. Bu bir adım ve 1 eylem puanı yer."],
+      ["look", "Kırmızı tarama, turun sonunda o karenin seni yaktığı demek. Orada durmaya zorlanmazsın — resim kuralın kendisi."],
+      ["end", "SIRAYI BİTİR'e bas. Bekçi rayında yürür, sonra haddesi süpürür. Plan yapmadan önce nasıl hareket ettiğini gör."],
+      ["dash", "Tur başına 3 eylemin var. Düz çizgide iki kare uzağa dokunursan 2 eyleme dash atarsın. Haddesinden geçmek için kullan."],
+      ["core", "Her çekirdeği al, sonra kapı açılır. Az tur daha çok puan; bu odanın parı 9."],
+      ["done", "Odayı temizle. Beş sektörün sonunda her odada bir yükseltme seçiyorsun — oyunun tamamı bu."]
+    ],
+    next: "sonraki", skipMenu: "menüye dön", finish: "bitir",
+    noAp: "eylem kalmadı — sırayı bitir", blocked: "yol kapalı", tooFar: "çok uzak",
+    pulseNo: "darbe 2 eylem ve 1 hak ister", pulseOk: (n) => "darbe: " + n + " birim 2 tur dondu",
+    pulseNone: "darbe menzilinde birim yok", rewound: "tur geri alındı", rewindNo: "geri alma hakkın yok",
+    coreTaken: (n, t) => "çekirdek " + n + "/" + t, gateNow: "kapı açıldı",
+    hitBeam: "bekçi haddesi sondajı buldu", hitSeek: "avcı temas kurdu", hitTur: "kule hattı üzerinden geçti",
+    hitCap: "tur başına en fazla 1 vuruş", shieldUp: "halo kalkan vuruşu yedi",
+    sectorClear: "sektör temiz", sectorLost: "sektör kaybedildi", hull0: "GÖVDE 0",
+    lostWhy: "Gövden bitti, sektör kapıdan yeniden başlıyor. Yerleşim aynı tohumdan geliyor, yani " +
+             "çalıştığın güzergâh hâlâ doğru — sadece zamanlama şaştı. Puanın ve yükseltmelerin sende kalır.",
+    retry: "sektörü yenile", closeRun: "koşuyu kapat", retriesLeft: (n) => "koşuda " + n + " yenileme hakkı kaldı",
+    rBase: "sektör tabanı", rCores: "çekirdekler", rTurns: (t, p) => "par altında tur (" + t + " / par " + p + ")",
+    rHull: "kalan gövde", rClean: "vuruş almadan", rSteps: "sektör derinliği", rMod: "yükseltmeler",
+    rRetry: "sektör yenilemeleri", rTotal: "koşu toplamı", rMult: "bonus rölesi",
+    rTurnsTotal: "toplam tur", rHit: "alınan vuruş", rReport: "koşu raporu",
+    rTime: "süre", rSeed: "tohum", rBoard: "tablo",
+    logged: "tablolara yazıldı", notLogged: "prova koşusu — kayda geçmez",
+    newBest: "kişisel rekor", promoted: (r) => r + " rütbesine yükseldin",
+    runDone: "koşu bitti", runClosed: "koşu kapandı", runDoneSub: "beş sektör geride",
+    runClosedSub: "kasa seni içeri kapattı", again: "yeni koşu", logRun: "koşuyu kaydet",
+    logHint: "Koşuyu tablolara yazmak için bir ad ekle.",
+    alreadyLogged: "bu koşu zaten tabloda",
+    uplink: "uplink", lead: "Bir yükseltme seç. Koşunun sonuna kadar geçerli, başka hiçbir şey değişmez.",
+    pickSkip: "puan için geç", gotMod: (m) => "kuruldu: " + m,
+    bTabs: { best: "en iyi puan", deep: "en derin", fast: "en az tur", today: "bugün", seed: "bu tohum", drill: "prova" },
+    bDesc: {
+      best: "Bu cihaza yazılmış en yüksek koşu puanı.",
+      deep: "Ulaşılan en derin sektör, sonra puan.",
+      fast: "Beş sektörü bitiren koşular, toplam tura göre. Asıl ustalık ölçüsü tur.",
+      today: "Bugün, günün tohumunda yazılan koşular.",
+      seed: "Şu an oynadığın tohumdaki koşular — aynı aynıyla kıyaslanır.",
+      drill: "Alıştırma koşuları. Sıralı tablolardan bilinçli olarak ayrı tutulur."
+    },
+    thRank: "#", thName: "ad", thScore: "puan", thDetail: "ayrıntı",
+    thSector: "sektör", thTurns: "tur", thWhen: "tarih",
+    empty: "henüz kayıt yok — bir koşu bitir ve kaydet",
+    youAre: (n) => "sıran #" + n, erased: "tüm tablolar silindi",
+    confirmWipe: "her şeyi silmek için tekrar dokun",
+    hRules: [
+      "<b>BLACKLINE</b> sıra tabanlı bir sızma bulmacası. Sen sırayı bitirene kadar hiçbir şey kıpırdamaz, " +
+      "yani başarısız olacağın bir zamanlama yok.",
+      "Her sektör: bütün <b>çekirdekleri</b> topla, sonra <b>kapı</b>ya bas. Beş sektör bir koşu.",
+      "Tur başına <b>3 eylem</b> var. Adım = 1. Düz çizgide iki kare dash = 2. Darbe = 2, yanındaki birimleri " +
+      "2 tur dondurur. <b>Geri alma</b> ücretsizdir ve biten turun tamamını iptal eder.",
+      "Kırmızı tarama bir ipucu değil, kuralın kendisi. Oyun turun sonunda olacakları her kare için gerçekten " +
+      "hesaplar ve gövdeyi yakan kareleri boyar. Taranmamış bir karede durmak güvenlidir.",
+      "Tehlikeler: <b>bekçiler</b> kesikli rayda yürür ve düz bir haddeler, <b>avcılar</b> 5 kare içindeyken " +
+      "sana doğru bir kare yaklaşır, <b>kuleler</b> iki turda bir hat boyunca ateş eder.",
+      "Hasar <b>tur başına 1 vuruş</b> ile sınırlı ve <b>5 gövde</b> ile başlıyorsun. Gövde bitersen sektör " +
+      "yeniden başlar — koşu kapanmadan önce <b>2 yenileme</b> hakkın var. Sektör kaybetmek ceza değil ders.",
+      "<b>Zorluk koşunun içinde artar.</b> Birinci sektörde tek, yavaş bir bekçi ve iki çekirdek var. " +
+      "Yanlışlıkla seçeceğin bir zor mod yok.",
+      "İstanbul'da tek kişi tarafından, <b>Upstate Interactive</b> olarak yapıldı. Tasarım, kod, sanat " +
+      "yönetimi ve ayarlar: Engincan Kelemci. Geliştirme sırasında kalıp kod ve test aşamalarında yapay " +
+      "zeka desteği alındı; tasarım ve her ayar kararı insana ait. Tüm görseller canvas üzerine çizilir, " +
+      "tüm sesler çalışma anında sentezlenir — bu yapıda yapay zekâyla üretilmiş görsel, ses veya indirilen " +
+      "başka bir medya yok."
+    ],
+    hCtrl: [
+      ["oklar / WASD", "bir kare adım (1 eylem)"],
+      ["shift + ok", "iki kare dash (2 eylem)"],
+      ["space", "sırayı bitir"],
+      ["q", "darbe"],
+      ["r", "son turu geri al"],
+      ["1 / 2 / 3", "yükseltme seç"],
+      ["b", "tablolar"], ["h", "bu kart"], ["l", "dil"], ["m", "ses"], ["v", "animasyon"],
+      ["esc", "geri adım"]
+    ],
+    keysTitle: "tuşlar",
+    logSector: (n) => "sektör " + n + " açıldı", logAbort: "koşu bırakıldı",
+    soundOn: "ses açık", soundOff: "sessiz", langNow: "Türkçe", motionOn: "animasyon açık", motionOff: "animasyon azaltıldı",
+    modeRun: "koşu", modeDrill: "prova"
+  }
+};
+let lang = "en";
+const T = () => L[lang];
+const t = (k, ...a) => { const v = L[lang][k]; return typeof v === "function" ? v(...a) : v; };
+const up = (s) => String(s).toUpperCase();
+const secName = (i) => (lang === "tr" ? ["GİRİŞ", "TAŞIYICI", "TRAFO", "SOĞUK RAF", "KARA HAT"] : ["INTAKE", "CONVEYOR", "SUBSTATION", "COLD ROW", "BLACKLINE"])[Math.min(4, i)];
+const modName = (m) => lang === "tr" ? m.tr : m.en;
+const modDesc = (m) => lang === "tr" ? m.dtr : m.den;
+const rankName = (i) => RANKS[i][lang];
+
+/* ---------------- persistence: one key, nothing else --------------------- */
+function emptySave() {
+  return { v: 1, version: VERSION, nick: "", lang: "en", mute: true, rm: false, tour: false,
+    best: 0, runs: 0, boards: { best: [], deep: [], fast: [], today: {}, seed: {}, drill: [] } };
+}
+let save = emptySave();
+function load() {
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { o = null; }
+  if (!o || typeof o !== "object") return emptySave();
+  const d = emptySave();
+  d.nick = String(o.nick || "").slice(0, 14);
+  d.lang = o.lang === "tr" ? "tr" : "en";
+  d.mute = !!o.mute; d.rm = !!o.rm; d.tour = !!o.tour;
+  d.best = Math.max(0, +o.best || 0); d.runs = Math.max(0, +o.runs || 0);
+  const b = o.boards || {};
+  const clean = (a) => Array.isArray(a) ? a.filter(r => r && typeof r === "object").slice(0, 60) : [];
+  d.boards.best = clean(b.best); d.boards.deep = clean(b.deep);
+  d.boards.fast = clean(b.fast); d.boards.drill = clean(b.drill);
+  d.boards.today = (b.today && typeof b.today === "object") ? b.today : {};
+  d.boards.seed = (b.seed && typeof b.seed === "object") ? b.seed : {};
+  Object.keys(d.boards.today).forEach(k => { if (!Array.isArray(d.boards.today[k])) delete d.boards.today[k]; });
+  Object.keys(d.boards.seed).forEach(k => { if (!Array.isArray(d.boards.seed[k])) delete d.boards.seed[k]; });
+  return d;
+}
+function put() { try { localStorage.setItem(KEY, JSON.stringify(save)); return true; } catch (e) { return false; } }
+save = load();
+lang = save.lang;
+
+/* ---------------- small utils ------------------------------------------- */
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.prototype.slice.call(document.querySelectorAll(s));
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let x = Math.imul(a ^ a >>> 15, 1 | a);
+    x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x;
+    return ((x ^ x >>> 14) >>> 0) / 4294967296;
+  };
+}
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+const ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function todayKey() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function dailySeed() { return "DL" + todayKey().slice(5).replace("-", ""); }
+function randSeed() { let s = ""; for (let i = 0; i < 4; i++) s += ALPH[Math.floor(Math.random() * ALPH.length)]; return s; }
+function rankIdx(score) { let i = 0; for (let k = 0; k < RANKS.length; k++) if (score >= RANKS[k].s) i = k; return i; }
+function rank(score) {
+  const i = rankIdx(score), next = i < RANKS.length - 1 ? RANKS[i + 1] : null;
+  return { i, name: RANKS[i][lang], next: next ? next[lang] : null, gap: next ? next.s - score : 0, s: RANKS[i].s };
+}
+/* ---------------- world model ------------------------------------------- */
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+let G = null;      // sector in play
+let RUN = null;    // the run G belongs to
+let screen = "menu";
+let lastScreen = "menu";
+
+const kk = (x, y) => x + "," + y;
+const inside = (s, x, y) => x >= 0 && y >= 0 && x < s.w && y < s.h;
+const isWall = (s, x, y) => s.walls.has(kk(x, y));
+function at(list, x, y) { for (const c of list) if (c.x === x && c.y === y) return c; return null; }
+function blocked(s, x, y) {
+  if (!inside(s, x, y) || isWall(s, x, y)) return true;
+  if (at(s.tur, x, y) || at(s.sent, x, y) || at(s.seek, x, y)) return true;
+  return false;
+}
+function freeCells(s) {
+  const o = [];
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (!isWall(s, x, y)) o.push([x, y]);
+  return o;
+}
+function rays(s, x, y, range) {
+  const out = [];
+  for (const [dx, dy] of DIRS) {
+    for (let n = 1; n <= range; n++) {
+      const nx = x + dx * n, ny = y + dy * n;
+      if (!inside(s, nx, ny)) break;
+      if (isWall(s, nx, ny)) break;
+      out.push([nx, ny]);
+    }
+  }
+  return out;
+}
+function line(s, x, y, axis) {
+  const out = [], d = axis === "h" ? [[1, 0], [-1, 0]] : [[0, 1], [0, -1]];
+  for (const [dx, dy] of d) {
+    let n = 1;
+    for (;;) {
+      const nx = x + dx * n, ny = y + dy * n;
+      if (!inside(s, nx, ny) || isWall(s, nx, ny)) break;
+      out.push([nx, ny]); n++;
+    }
+  }
+  return out;
+}
+const md = (a, b, c, d) => Math.abs(a - c) + Math.abs(b - d);
+
+/* One authoritative world step. dry=true only reports, apply=true mutates.
+   The planning overlay and the real end-of-turn both call this, so what you
+   see is exactly what happens - that is the whole readability promise. */
+function nextFrame(s, px, py, apply) {
+  const hits = [];
+  const sent = [], seek = [], lines = [];
+  const nturn = s.turn + 1;
+  for (const e of s.sent) {
+    if (e.stun > 0) { sent.push({ x: e.x, y: e.y, stun: apply ? e.stun - 1 : e.stun, moved: false }); continue; }
+    const len = e.cells.length;
+    let ni = e.i + e.dir, nd = e.dir;
+    if (len < 2) { ni = e.i; }
+    else if (ni >= len) { ni = len - 2; nd = -1; }
+    else if (ni < 0) { ni = 1; nd = 1; }
+    const c = e.cells[ni];
+    sent.push({ x: c.x, y: c.y, stun: 0, moved: true, i: ni, dir: nd });
+    const bm = rays(s, c.x, c.y, e.range);
+    for (const [bx, by] of bm) if (bx === px && by === py) hits.push("beam");
+  }
+  for (const e of s.seek) {
+    if (e.stun > 0) { seek.push({ x: e.x, y: e.y, stun: apply ? e.stun - 1 : e.stun }); continue; }
+    let nx = e.x, ny = e.y;
+    if (md(e.x, e.y, px, py) <= TUNE.aggro) {
+      const dx = Math.sign(px - e.x), dy = Math.sign(py - e.y);
+      const order = Math.abs(px - e.x) >= Math.abs(py - e.y) ? [[dx, 0], [0, dy]] : [[0, dy], [dx, 0]];
+      for (const [mx, my] of order) {
+        if (!mx && !my) continue;
+        const tx = e.x + mx, ty = e.y + my;
+        if (isWall(s, tx, ty) || at(s.tur, tx, ty)) continue;
+        if (at(s.sent, tx, ty)) continue;
+        nx = tx; ny = ty; break;
+      }
+    }
+    seek.push({ x: nx, y: ny, stun: 0 });
+    if (nx === px && ny === py) hits.push("seek");
+  }
+  for (const e of s.tur) {
+    if (e.stun > 0) { if (apply) e.stun--; continue; }
+    if (nturn % 2 === e.on) {
+      const ln = line(s, e.x, e.y, e.axis);
+      lines.push(ln);
+      for (const [lx, ly] of ln) if (lx === px && ly === py) hits.push("turret");
+    } else lines.push([]);
+  }
+  if (apply) {
+    for (let i = 0; i < s.sent.length; i++) {
+      const n = sent[i], e = s.sent[i];
+      if (n.moved) { e.x = n.x; e.y = n.y; e.i = n.i; e.dir = n.dir; }
+      e.stun = n.stun;
+    }
+    for (let i = 0; i < s.seek.length; i++) { s.seek[i].x = seek[i].x; s.seek[i].y = seek[i].y; s.seek[i].stun = seek[i].stun; }
+    s.turn = nturn;
+  }
+  return { sent, seek, lines, hits };
+}
+function dangerSet(s) {
+  const out = new Set();
+  for (const [x, y] of freeCells(s)) {
+    if (blocked(s, x, y)) continue;
+    const r = nextFrame(s, x, y, false);
+    if (r.hits.length) out.add(kk(x, y));
+  }
+  return out;
+}
+
+/* ---------------- sector generation ------------------------------------- */
+function buildSector(seedStr, idx, force) {
+  const cfg = SECS[Math.min(SECS.length - 1, idx)];
+  const rng = mulberry32(hashStr(seedStr + "|s" + idx));
+  for (let a = 0; a < 140; a++) {
+    const s = tryBuild(cfg, rng, idx);
+    if (s) { s.cfg = cfg; return s; }
+  }
+  const s = tryBuild(cfg, mulberry32(hashStr(seedStr) + idx * 977), idx, true);
+  s.cfg = cfg; return s;
+}
+function tryBuild(cfg, rng, idx, safe) {
+  const w = cfg.w, h = cfg.h;
+  const s = {
+    seed: "", idx: idx, w: w, h: h, walls: new Set(), cores: [], sent: [], seek: [], tur: [],
+    start: { x: 0, y: h - 1 }, exit: { x: w - 1, y: 0 }, par: cfg.par, turn: 0,
+    player: { x: 0, y: h - 1 }, hits: 0, done: false, clearTurns: 0
+  };
+  const ri = (n) => Math.floor(rng() * n);
+  s.start = { x: ri(Math.min(2, w)), y: h - 1 - ri(Math.min(2, h)) };
+  s.exit = { x: w - 1 - ri(Math.min(2, w)), y: ri(Math.min(2, h)) };
+  /* walls: scatter pillars, never clumped, never sealing the door */
+  const nWall = cfg.walls - (safe ? cfg.walls : 0);
+  for (let k = 0; k < nWall; k++) {
+    for (let tries = 0; tries < 24; tries++) {
+      const x = ri(w), y = ri(h);
+      if (md(x, y, s.start.x, s.start.y) <= 1 || md(x, y, s.exit.x, s.exit.y) <= 1) continue;
+      if (isWall(s, x, y)) continue;
+      let near = 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]]) if (isWall(s, x + dx, y + dy)) near++;
+      if (near) continue;
+      s.walls.add(kk(x, y)); break;
+    }
+  }
+  /* keep one connected field: unreachable pockets simply become wall */
+  const seen = new Set([kk(s.start.x, s.start.y)]), q = [[s.start.x, s.start.y]];
+  while (q.length) {
+    const [x, y] = q.pop();
+    for (const [dx, dy] of DIRS) {
+      const nx = x + dx, ny = y + dy;
+      if (!inside(s, nx, ny) || isWall(s, nx, ny) || seen.has(kk(nx, ny))) continue;
+      seen.add(kk(nx, ny)); q.push([nx, ny]);
+    }
+  }
+  for (const [x, y] of freeCells(s)) if (!seen.has(kk(x, y))) s.walls.add(kk(x, y));
+  if (!seen.has(kk(s.exit.x, s.exit.y))) return null;
+  const pool = seen ? Array.from(seen).map(k => k.split(",").map(Number)) : [];
+  if (pool.length < cfg.cores + cfg.sent * cfg.rail + 6) return null;
+  const used = new Set([kk(s.start.x, s.start.y), kk(s.exit.x, s.exit.y)]);
+  const pick = (minD) => {
+    const c = pool.filter(p => !used.has(kk(p[0], p[1])) && md(p[0], p[1], s.start.x, s.start.y) >= minD);
+    if (!c.length) return null;
+    const p = c[ri(c.length)]; used.add(kk(p[0], p[1])); return p;
+  };
+  for (let k = 0; k < cfg.cores; k++) {
+    const p = pick(Math.min(s.w + s.h - 3, 2 + k));
+    if (!p) return null;
+    s.cores.push({ x: p[0], y: p[1], got: false });
+  }
+  for (let k = 0; k < cfg.sent; k++) {
+    let made = null;
+    for (let tries = 0; tries < 60 && !made; tries++) {
+      const axis = rng() < 0.5 ? "h" : "v", len = cfg.rail;
+      const ax = ri(w - (axis === "h" ? len - 1 : 0)), ay = ri(h - (axis === "v" ? len - 1 : 0));
+      const cells = [];
+      let ok = true;
+      for (let n = 0; n < len; n++) {
+        const x = axis === "h" ? ax + n : ax, y = axis === "v" ? ay + n : ay;
+        if (!inside(s, x, y) || isWall(s, x, y) || used.has(kk(x, y))) { ok = false; break; }
+        cells.push({ x: x, y: y });
+      }
+      if (!ok) continue;
+      if (cells.some(c => md(c.x, c.y, s.start.x, s.start.y) === 0)) continue;
+      made = cells;
+    }
+    if (!made) return null;
+    for (const c of made) used.add(kk(c.x, c.y));
+    s.sent.push({ cells: made, i: 0, dir: 1, x: made[0].x, y: made[0].y, range: cfg.range, stun: 0 });
+  }
+  for (let k = 0; k < (safe ? 0 : cfg.seek); k++) {
+    const c = pool.filter(p => !used.has(kk(p[0], p[1])) && md(p[0], p[1], s.start.x, s.start.y) >= 4);
+    if (!c.length) return null;
+    const p = c[ri(c.length)]; used.add(kk(p[0], p[1]));
+    s.seek.push({ x: p[0], y: p[1], stun: 0 });
+  }
+  for (let k = 0; k < (safe ? 0 : cfg.tur); k++) {
+    let made = null;
+    for (let tries = 0; tries < 40 && !made; tries++) {
+      const axis = rng() < 0.5 ? "h" : "v";
+      const x = ri(w), y = ri(h);
+      if (!inside(s, x, y) || isWall(s, x, y) || used.has(kk(x, y))) continue;
+      if (md(x, y, s.start.x, s.start.y) < 3) continue;
+      const ln = line(s, x, y, axis);
+      if (ln.length < 3) continue;
+      made = { x: x, y: y, axis: axis };
+    }
+    if (!made) return null;
+    used.add(kk(made.x, made.y));
+    s.tur.push({ x: made.x, y: made.y, axis: made.axis, on: rng() < 0.5 ? 0 : 1, stun: 0 });
+  }
+  s.apMax = TUNE.ap; s.ap = TUNE.ap; s.hullMax = TUNE.hull; s.hull = TUNE.hull;
+  s.pulseMax = TUNE.pulses; s.pulse = TUNE.pulses; s.rewMax = TUNE.rewinds; s.rew = TUNE.rewinds;
+  s.dashCost = TUNE.costDash; s.pulseR = 1; s.shield = false;
+  /* never open a room with every escape already burning */
+  const dz = dangerSet(s);
+  let open = 0;
+  for (const [dx, dy] of DIRS) { const x = s.start.x + dx, y = s.start.y + dy; if (inside(s, x, y) && !blocked(s, x, y) && !dz.has(kk(x, y))) open++; }
+  if (!dz.has(kk(s.start.x, s.start.y))) open++;
+  if (open < 2) return null;
+  return s;
+}
+function tourSector() {
+  const s = {
+    seed: "TOUR", idx: 0, w: 5, h: 5, walls: new Set(["1,1", "3,2", "2,3"]),
+    start: { x: 0, y: 4 }, exit: { x: 4, y: 0 }, par: 9, turn: 0,
+    player: { x: 0, y: 4 }, hits: 0, done: false, tour: true,
+    cores: [{ x: 2, y: 2, got: false }], sent: [], seek: [], tur: [], clearTurns: 0
+  };
+  s.sent.push({ cells: [{ x: 2, y: 4 }, { x: 3, y: 4 }], i: 0, dir: 1, x: 2, y: 4, range: 2, stun: 0 });
+  s.apMax = TUNE.ap; s.ap = TUNE.ap; s.hullMax = TUNE.hull; s.hull = TUNE.hull;
+  s.pulseMax = 3; s.pulse = 3; s.rewMax = 9; s.rew = 9;
+  s.dashCost = TUNE.costDash; s.pulseR = 1; s.shield = false;
+  return s;
+}
+
+/* ---------------- actions ----------------------------------------------- */
+function costOf(s, kind) {
+  return kind === "step" ? TUNE.costStep : kind === "dash" ? s.dashCost : TUNE.costPulse;
+}
+function planFor(s, x, y) {
+  const p = s.player;
+  if (!inside(s, x, y) || (x === p.x && y === p.y)) return { kind: "none" };
+  const cr = at(s.sent, x, y) || at(s.seek, x, y) || at(s.tur, x, y);
+  if (cr && md(p.x, p.y, x, y) <= s.pulseR) return { kind: "pulse" };
+  if (blocked(s, x, y)) return { kind: "bad", why: "blocked" };
+  const dx = x - p.x, dy = y - p.y;
+  if (Math.abs(dx) + Math.abs(dy) === 1) return { kind: "step" };
+  if ((dx === 0 || dy === 0) && Math.abs(dx) + Math.abs(dy) === 2) {
+    const mx = p.x + dx / 2, my = p.y + dy / 2;
+    if (blocked(s, mx, my) || at(s.seek, mx, my) || at(s.sent, mx, my)) return { kind: "bad", why: "blocked" };
+    return { kind: "dash" };
+  }
+  return { kind: "bad", why: "tooFar" };
+}
+function snapshot(s) {
+  return JSON.stringify({
+    turn: s.turn, ap: s.ap, hull: s.hull, hits: s.hits, p: s.player,
+    cores: s.cores.map(c => [c.x, c.y, c.got]),
+    sent: s.sent.map(e => [e.x, e.y, e.i, e.dir, e.stun]),
+    seek: s.seek.map(e => [e.x, e.y, e.stun]),
+    pulse: s.pulse, rew: s.rew
+  });
+}
+function restore(s, str) {
+  const o = JSON.parse(str);
+  s.turn = o.turn; s.ap = o.ap; s.hull = o.hull; s.hits = o.hits; s.player = o.p;
+  s.cores = o.cores.map(c => ({ x: c[0], y: c[1], got: c[2] }));
+  o.sent.forEach((v, i) => { const e = s.sent[i]; e.x = v[0]; e.y = v[1]; e.i = v[2]; e.dir = v[3]; e.stun = v[4]; });
+  o.seek.forEach((v, i) => { const e = s.seek[i]; e.x = v[0]; e.y = v[1]; e.stun = v[2]; });
+  s.pulse = o.pulse;
+}
+/* ---------------- audio: synthesised, no files --------------------------- */
+let AC = null, master = null;
+function audioOn() { return !save.mute; }
+function actx() {
+  if (AC) { if (AC.state === "suspended") AC.resume().catch(() => { }); return AC; }
+  try {
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return null;
+    AC = new C();
+    master = AC.createGain(); master.gain.value = 0.34; master.connect(AC.destination);
+    if (AC.state === "suspended") AC.resume().catch(() => { });
+  } catch (e) { AC = null; }
+  return AC;
+}
+function tone(f0, f1, dur, type, vol, delay) {
+  const c = actx(); if (!c || !audioOn()) return;
+  const t0 = c.currentTime + (delay || 0);
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type || "square";
+  o.frequency.setValueAtTime(f0, t0);
+  if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol == null ? 0.5 : vol, t0 + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function noise(dur, freq, q, vol, delay) {
+  const c = actx(); if (!c || !audioOn()) return;
+  const t0 = c.currentTime + (delay || 0);
+  const n = Math.floor(c.sampleRate * dur);
+  const buf = c.createBuffer(1, Math.max(16, n), c.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  const src = c.createBufferSource(); src.buffer = buf;
+  const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = freq; bp.Q.value = q || 1.2;
+  const g = c.createGain(); g.gain.value = vol == null ? 0.4 : vol;
+  src.connect(bp); bp.connect(g); g.connect(master); src.start(t0); src.stop(t0 + dur + 0.02);
+}
+const SFX = {
+  step: () => { tone(300, 220, 0.05, "square", 0.22); noise(0.04, 1400, 1.4, 0.13); },
+  dash: () => { tone(180, 520, 0.11, "sawtooth", 0.22); noise(0.09, 700, 1, 0.18); },
+  ui: () => tone(520, 520, 0.03, "square", 0.14),
+  deny: () => { tone(150, 110, 0.1, "square", 0.25); },
+  pulse: () => { noise(0.2, 420, 0.7, 0.4); tone(90, 60, 0.2, "triangle", 0.3); },
+  core: () => { tone(660, 660, 0.06, "triangle", 0.3); tone(990, 990, 0.09, "triangle", 0.26, 0.06); },
+  gate: () => { [523, 659, 784].forEach((f, i) => tone(f, f, 0.14, "triangle", 0.24, i * 0.07)); },
+  hit: () => { tone(120, 55, 0.22, "sawtooth", 0.45); noise(0.2, 260, 0.8, 0.35); },
+  turn: () => { noise(0.05, 900, 1.6, 0.12); tone(240, 200, 0.05, "square", 0.13); },
+  clear: () => { [392, 523, 659, 880].forEach((f, i) => tone(f, f, 0.18, "square", 0.2, i * 0.09)); },
+  fail: () => { [330, 262, 196].forEach((f, i) => tone(f, f * 0.9, 0.24, "sawtooth", 0.28, i * 0.13)); },
+  promote: () => { [523, 784, 1046].forEach((f, i) => tone(f, f, 0.22, "triangle", 0.26, i * 0.1)); }
+};
+function sfx(k) { try { if (SFX[k]) SFX[k](); } catch (e) {} }
+
+/* ---------------- canvas rendering -------------------------------------- */
+const cv = $("#cv"), ctx = cv.getContext("2d");
+const COL = {
+  ground: "#E4E6E1", tile: "#EFF1EC", ink: "#14171A", dim: "#5B6469", rule: "#C1C5BE",
+  acid: "#C7F514", blue: "#1B47F5", siren: "#E5260F", panel: "#F2F3F0"
+};
+let lay = { size: 420, cs: 56, ox: 0, oy: 0, dpr: 1 };
+let anim = { t0: 0, dur: 0, sent: [], seek: [] };
+let pop = {};        // cell key -> {t, kind}
+let reduce = false;
+
+function layout() {
+  const stage = $("#stage"), rail = $("#rail"), wrap = $("#fieldWrap");
+  const wide = window.matchMedia("(min-width:720px) and (min-height:600px)").matches;
+  const gap = 12;
+  const availW = Math.max(150, (wide ? stage.clientWidth - rail.offsetWidth - gap : stage.clientWidth) - 2);
+  const top = stage.getBoundingClientRect().top;
+  /* screens start under the header so the pills stay tappable on every screen */
+  document.documentElement.style.setProperty("--head", Math.round(top) + "px");
+  const availH = window.innerHeight - top - (wide ? 20 : rail.offsetHeight + gap + 22);
+  let size = Math.min(availW, Math.max(190, availH));
+  size = clamp(Math.floor(size / 2) * 2, 150, 560);
+  size = Math.min(size, availW);
+  lay.size = size;
+  const dpr = clamp(window.devicePixelRatio || 1, 1, 2.5);
+  lay.dpr = dpr;
+  cv.style.width = size + "px"; cv.style.height = size + "px";
+  wrap.style.width = size + "px";
+  cv.width = Math.round(size * dpr); cv.height = Math.round(size * dpr);
+  draw();
+}
+function gridMetrics() {
+  const s = G; if (!s) return;
+  const pad = Math.round(lay.size * 0.045);
+  const cs = Math.floor((lay.size - pad * 2) / Math.max(s.w, s.h));
+  lay.cs = cs;
+  lay.ox = Math.round((lay.size - cs * s.w) / 2);
+  lay.oy = Math.round((lay.size - cs * s.h) / 2);
+}
+function cellRect(x, y) { return [lay.ox + x * lay.cs, lay.oy + y * lay.cs, lay.cs, lay.cs]; }
+function inkRect(x, y, w, h, fill, stroke, lw) {
+  ctx.fillStyle = fill || "transparent"; ctx.fillRect(x, y, w, h);
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 2; ctx.strokeRect(x + (lw || 2) / 2, y + (lw || 2) / 2, w - (lw || 2), h - (lw || 2)); }
+}
+function hatch(x, y, w, h, col, gap, lw, alpha) {
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.globalAlpha = alpha == null ? 1 : alpha; ctx.strokeStyle = col; ctx.lineWidth = lw || 2;
+  for (let i = -h; i < w + h; i += gap) { ctx.beginPath(); ctx.moveTo(x + i, y); ctx.lineTo(x + i + h, y + h); ctx.stroke(); }
+  ctx.restore();
+}
+function draw() {
+  const s = G; if (!s) return;
+  gridMetrics();
+  const k = lay.dpr, cs = lay.cs;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  ctx.clearRect(0, 0, lay.size, lay.size);
+  ctx.fillStyle = COL.ground; ctx.fillRect(0, 0, lay.size, lay.size);
+  /* blueprint ruler ticks: cheap, characteristic, static */
+  ctx.strokeStyle = COL.rule; ctx.lineWidth = 1;
+  for (let i = 0; i <= 20; i++) {
+    const x = Math.round(lay.size * i / 20) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, 2); ctx.lineTo(x, i % 5 === 0 ? 8 : 5); ctx.stroke();
+  }
+  /* floor */
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+    const [rx, ry, rw, rh] = cellRect(x, y);
+    if (isWall(s, x, y)) {
+      inkRect(rx, ry, rw, rh, COL.ink);
+      hatch(rx, ry, rw, rh, "#33393d", 7, 2, 1);
+      continue;
+    }
+    inkRect(rx, ry, rw, rh, COL.tile, COL.rule, 1);
+  }
+  const dz = s.danger || new Set();
+  /* danger hatching = the exact end-of-turn rule */
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+    if (!dz.has(kk(x, y))) continue;
+    const [rx, ry, rw, rh] = cellRect(x, y);
+    ctx.fillStyle = "rgba(229,38,15,.14)"; ctx.fillRect(rx, ry, rw, rh);
+    hatch(rx, ry, rw, rh, COL.siren, 9, 2, .5);
+  }
+  /* rails */
+  ctx.save(); ctx.setLineDash([6, 5]); ctx.strokeStyle = COL.dim; ctx.lineWidth = 2;
+  for (const e of s.sent) {
+    const a = cellRect(e.cells[0].x, e.cells[0].y), b = cellRect(e.cells[e.cells.length - 1].x, e.cells[e.cells.length - 1].y);
+    ctx.beginPath(); ctx.moveTo(a[0] + cs / 2, a[1] + cs / 2); ctx.lineTo(b[0] + cs / 2, b[1] + cs / 2); ctx.stroke();
+  }
+  ctx.restore();
+  /* turret arcs */
+  for (const e of s.tur) {
+    const fires = (s.turn + 1) % 2 === e.on;
+    const ln = line(s, e.x, e.y, e.axis);
+    for (const [lx, ly] of ln) {
+      const [rx, ry, rw, rh] = cellRect(lx, ly);
+      ctx.fillStyle = fires ? "rgba(229,38,15,.16)" : "rgba(91,100,105,.10)";
+      ctx.fillRect(rx + 2, ry + 2, rw - 4, rh - 4);
+    }
+  }
+  /* gate */
+  {
+    const open = s.cores.every(c => c.got);
+    const [rx, ry, rw, rh] = cellRect(s.exit.x, s.exit.y);
+    inkRect(rx, ry, rw, rh, open ? COL.acid : COL.tile, COL.blue, 3);
+    ctx.strokeStyle = COL.blue; ctx.lineWidth = 3;
+    const n = 3;
+    for (let i = 0; i < n; i++) {
+      const yy = ry + rh * (0.28 + i * 0.22);
+      ctx.beginPath(); ctx.moveTo(rx + rw * 0.28, yy); ctx.lineTo(rx + rw * 0.5, yy - rh * 0.14);
+      ctx.lineTo(rx + rw * 0.72, yy); ctx.stroke();
+    }
+    if (!open) {
+      ctx.strokeStyle = COL.blue; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(rx + 4, ry + rh - 4); ctx.lineTo(rx + rw - 4, ry + 4); ctx.stroke();
+    }
+  }
+  /* cores */
+  for (const c of s.cores) {
+    if (c.got) continue;
+    const [rx, ry, rw, rh] = cellRect(c.x, c.y);
+    inkRect(rx + rw * .26, ry + rh * .26, rw * .48, rh * .48, COL.blue);
+    ctx.fillStyle = COL.panel; ctx.fillRect(rx + rw * .42, ry + rh * .42, rw * .16, rh * .16);
+  }
+  /* reachable affordances */
+  if (!s.done) {
+    for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+      const pl = planFor(s, x, y);
+      if (pl.kind !== "step" && pl.kind !== "dash" && pl.kind !== "pulse") continue;
+      const cost = pl.kind === "pulse" ? costOf(s, "pulse") : costOf(s, pl.kind);
+      if (cost > s.ap) continue;
+      const [rx, ry, rw, rh] = cellRect(x, y);
+      if (pl.kind === "step") { ctx.fillStyle = dz.has(kk(x, y)) ? COL.siren : COL.acid; ctx.fillRect(rx + rw / 2 - 3, ry + rh / 2 - 3, 6, 6); }
+      else if (pl.kind === "dash") {
+        ctx.strokeStyle = dz.has(kk(x, y)) ? COL.siren : COL.ink; ctx.lineWidth = 2;
+        ctx.strokeRect(rx + 5, ry + 5, rw - 10, rh - 10);
+      } else {
+        ctx.strokeStyle = COL.acid; ctx.lineWidth = 3; ctx.strokeRect(rx + 2, ry + 2, rw - 4, rh - 4);
+      }
+    }
+  }
+  /* turrets */
+  for (const e of s.tur) {
+    const [rx, ry, rw, rh] = cellRect(e.x, e.y);
+    inkRect(rx + 2, ry + 2, rw - 4, rh - 4, COL.ink);
+    ctx.strokeStyle = (s.turn + 1) % 2 === e.on ? COL.siren : COL.acid; ctx.lineWidth = 4;
+    ctx.beginPath();
+    if (e.axis === "h") { ctx.moveTo(rx + rw / 2, ry + 4); ctx.lineTo(rx + rw / 2, ry + rh - 4); }
+    else { ctx.moveTo(rx + 4, ry + rh / 2); ctx.lineTo(rx + rw - 4, ry + rh / 2); }
+    ctx.stroke();
+  }
+  /* sentinels + seekers, with slide animation */
+  const now = performance.now(), pr = anim.dur > 0 ? clamp((now - anim.t0) / anim.dur, 0, 1) : 1;
+  const ease = 1 - Math.pow(1 - pr, 3);
+  s.sent.forEach((e, i) => {
+    const f = anim.sent[i];
+    const fx = f ? f.x + (e.x - f.x) * ease : e.x, fy = f ? f.y + (e.y - f.y) * ease : e.y;
+    const [rx, ry, rw, rh] = [lay.ox + fx * cs, lay.oy + fy * cs, cs, cs];
+    ctx.save(); ctx.translate(rx + rw / 2, ry + rh / 2); ctx.rotate(Math.PI / 4);
+    const q = rw * 0.3;
+    ctx.fillStyle = e.stun > 0 ? COL.dim : COL.ink; ctx.fillRect(-q / 2, -q / 2, q, q);
+    ctx.strokeStyle = e.stun > 0 ? COL.blue : COL.acid; ctx.lineWidth = 2;
+    if (e.stun > 0) ctx.setLineDash([3, 3]);
+    ctx.strokeRect(-q / 2 - 3, -q / 2 - 3, q + 6, q + 6);
+    ctx.restore();
+  });
+  s.seek.forEach((e, i) => {
+    const f = anim.seek[i];
+    const fx = f ? f.x + (e.x - f.x) * ease : e.x, fy = f ? f.y + (e.y - f.y) * ease : e.y;
+    const rx = lay.ox + fx * cs, ry = lay.oy + fy * cs;
+    ctx.beginPath();
+    ctx.moveTo(rx + cs * 0.5, ry + cs * 0.16); ctx.lineTo(rx + cs * 0.84, ry + cs * 0.84);
+    ctx.lineTo(rx + cs * 0.16, ry + cs * 0.84); ctx.closePath();
+    ctx.fillStyle = e.stun > 0 ? COL.dim : COL.ink; ctx.fill();
+    ctx.strokeStyle = e.stun > 0 ? COL.blue : COL.siren; ctx.lineWidth = 2; ctx.stroke();
+  });
+  /* player */
+  {
+    const [rx, ry, rw, rh] = cellRect(s.player.x, s.player.y);
+    const inDz = dz.has(kk(s.player.x, s.player.y)) && !s.done;
+    inkRect(rx + 3, ry + 3, rw - 6, rh - 6, COL.acid, inDz ? COL.siren : COL.ink, inDz ? 4 : 3);
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(rx + rw * 0.32, ry + rh / 2); ctx.lineTo(rx + rw * 0.68, ry + rh / 2);
+    ctx.moveTo(rx + rw / 2, ry + rh * 0.32); ctx.lineTo(rx + rw / 2, ry + rh * 0.68);
+    ctx.stroke();
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 2;
+    ctx.strokeRect(rx + rw * 0.4, ry + rh * 0.4, rw * 0.2, rh * 0.2);
+  }
+  /* pickups */
+  Object.keys(pop).forEach(key => {
+    const p = pop[key], age = (now - p.t) / 260;
+    if (age >= 1) { delete pop[key]; return; }
+    const [x, y] = key.split(",").map(Number);
+    const [rx, ry, rw, rh] = cellRect(x, y);
+    ctx.save(); ctx.globalAlpha = 1 - age; ctx.strokeStyle = p.kind === "core" ? COL.blue : COL.acid;
+    ctx.lineWidth = 3; const g = rw * (0.2 + age * 0.7);
+    ctx.strokeRect(rx + (rw - g) / 2, ry + (rh - g) / 2, g, g); ctx.restore();
+  });
+  if (pr < 1) requestDraw();
+}
+let drawQueued = false;
+function requestDraw() { if (drawQueued) return; drawQueued = true; requestAnimationFrame(() => { drawQueued = false; draw(); }); }
+/* ---------------- HUD, screens, flow ------------------------------------ */
+const TXT = {
+  mTag: "tagline", mSeedH: "seed", mNickH: "nickname", bTitle: "boards", hTitle: "howto",
+  hKeysH: "keysTitle", oNickH: "logRun", cTitle: "sectorClear", lTitle: "sectorLost",
+  uTitle: "uplink", lRetry: "retry", lEnd: "closeRun", bClose: "back", bWipe: "erase all",
+  hClose: "close", hTour: "briefing", oAgain: "again", oMenu: "menu", oBoard: "boards",
+  oSave: "logRun", uSkip: "pickSkip", briefNext: "next", briefSkip: "skipMenu", mRun: "newRun",
+  mDrill: "drill", mBoard: "boards", mTour: "briefing", seedGo: "runSeed", seedRoll: "roll",
+  nickGo: "save", cNext: "next", endBtn: "endTurn", pulseBtn: "pulse", rewindBtn: "rewind",
+  stopBtn: "abort", apLbl: "action", intLbl: "hull", coreLbl: "cores", turnLbl: "turn",
+  seedL: "seed", nickL: "nickname", oNickL: "nickname"
+};
+/* aria-labels follow the language too, not just the visible text */
+const ALB = {
+  langBtn: "aLang", soundBtn: "aSound", motionBtn: "aMotion", helpBtn: "aHelp", boardBtn: "aBoard",
+  cv: "aGrid", rail: "aRail", log: "aLog", acts: "aActs", bTabs: "aTabs",
+  "scr-menu": "aMenu", "scr-clear": "aClear", "scr-lost": "aLost", "scr-mod": "aMod",
+  "scr-over": "aOver", "scr-board": "aBoardDlg", "scr-help": "aHelpDlg", "scr-pause": "aPause",
+  seedIn: "seed", nickIn: "nickname", oNick: "nickname"
+};
+let logs = [];
+function pipRow(el, n, max, cls) {
+  let h = "";
+  for (let i = 0; i < max; i++) h += '<i class="pip' + (i < n ? " " + cls : "") + '"></i>';
+  el.innerHTML = h;
+}
+function logLine(kind, text) {
+  logs.unshift({ kind: kind, text: text, turn: G ? G.turn : 0 });
+  if (logs.length > 4) logs.length = 4;
+  const el = $("#log");
+  el.innerHTML = logs.map(l => '<div class="' + (l.kind === "hit" ? "hit" : l.kind === "good" ? "good" : "") +
+    '"><b>T' + l.turn + "</b><span>" + l.text + "</span></div>").join("");
+}
+let toastTimer = 0;
+function toast(text) {
+  const el = $("#toast");
+  el.textContent = text; el.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("on"), 1400);
+}
+function flashHit() {
+  if (reduce) return;
+  const el = $("#flash"); el.classList.add("on");
+  setTimeout(() => el.classList.remove("on"), 130);
+}
+function show(name) {
+  lastScreen = screen; screen = name;
+  $$(".scr").forEach(e => { e.hidden = e.id !== "scr-" + name; });
+  $("#brief").hidden = name !== "tour";
+  $("#stopBtn").hidden = !(name === "play" || name === "pause");
+  const focusable = name === "menu" ? "#mRun" : name === "over" ? "#oNick" : name === "clear" ? "#cNext"
+    : name === "lost" ? "#lRetry" : name === "mod" ? ".mod" : name === "board" ? "#bTabs .btn"
+      : name === "help" ? "#hClose" : name === "pause" ? "#pResume" : null;
+  if (focusable && name !== "play") { const el = $(focusable); if (el && el.focus) setTimeout(() => el.focus(), 30); }
+  requestDraw();
+}
+function updateHUD() {
+  const s = G;
+  if (!s) return;
+  $("#secChip").textContent = t("sec") + (s.tour ? "0" : s.idx + 1) + "/" + (s.tour ? 1 : TUNE.sectors) + " " + up(s.tour ? t("briefing") : secName(s.idx));
+  $("#seedChip").textContent = (RUN ? RUN.seed : s.seed) + (RUN && RUN.drill ? " " + t("drill") : "");
+  $("#modeChip").textContent = RUN ? (RUN.drill ? t("modeDrill") : t("modeRun")) : t("modeRun");
+  const got = s.cores.filter(c => c.got).length;
+  $("#obj").textContent = got < s.cores.length ? t("objCores", s.cores.length - got, s.cores.length)
+    : t("objGate") + " " + (s.turn + 1) + "/" + s.par;
+  pipRow($("#apPips"), s.ap, s.apMax, "f");
+  pipRow($("#intPips"), Math.max(0, s.hull), s.hullMax, "h");
+  $("#coreNum").textContent = got + "/" + s.cores.length;
+  $("#turnNum").textContent = (s.turn) + "/" + s.par;
+  const pulseCost = costOf(s, "pulse");
+  $("#pulseBtn").textContent = t("pulse") + " " + s.pulse;
+  $("#pulseBtn").disabled = s.done || s.ap < pulseCost || s.pulse <= 0;
+  $("#rewindBtn").textContent = t("rewind") + " " + s.rew;
+  $("#rewindBtn").disabled = s.done || s.rew <= 0 || !s.snap;
+  $("#endBtn").disabled = s.done;
+  $("#pulseBtn").innerHTML = t("pulse") + " " + s.pulse + "<i>Q</i>";
+  $("#rewindBtn").innerHTML = t("rewind") + " " + s.rew + "<i>R</i>";
+  $("#endBtn").innerHTML = t("endTurn") + "<i>SPC</i>";
+  $("#railNote").textContent = t("priv").split(".")[0] + ".";
+}
+function refresh() {
+  if (G) { G.danger = dangerSet(G); }
+  updateHUD();
+  layout();
+  requestDraw();
+}
+
+/* ---------------- scoring ----------------------------------------------- */
+function scoreSector(s, run) {
+  const under = Math.max(0, s.par - s.turn);
+  const parts = [
+    { label: t("rBase"), v: TUNE.scBase },
+    { label: t("rCores"), v: TUNE.scCore * s.cores.length },
+    { label: t("rTurns", s.turn, s.par), v: TUNE.scTurn * under, pos: under > 0 },
+    { label: t("rHull"), v: TUNE.scHull * Math.max(0, s.hull) },
+    { label: t("rHit"), v: TUNE.scHit * s.hits, neg: s.hits > 0 },
+    { label: t("rClean"), v: s.hits === 0 ? TUNE.scNoHit : 0 },
+    { label: t("rSteps"), v: TUNE.scIdx * s.idx }
+  ];
+  let sum = 0;
+  parts.forEach(p => sum += p.v);
+  return { parts: parts, raw: sum, pts: Math.round(sum * run.mult) };
+}
+
+/* ---------------- run flow ---------------------------------------------- */
+function newRun(seedStr, drill) {
+  RUN = {
+    seed: String(seedStr || dailySeed()).slice(0, 7).toUpperCase(), drill: !!drill, idx: 0, cleared: 0,
+    score: 0, turns: 0, hits: 0, mods: [], retries: 0, skips: 0, mult: 1, t0: Date.now(), logged: false,
+    lostTurns: 0
+  };
+  save.runs++;
+  /* starting a run means the briefing has been read: never send a returning player through it */
+  if (!save.tour) { save.tour = true; }
+  put();
+  beginSector(0);
+  logLine("", t("logSector", 1));
+  show("play");
+}
+function beginSector(idx) {
+  const s = buildSector(RUN.seed, idx);
+  s.danger = new Set();
+  applyMods(s, RUN.mods);
+  if (RUN.drill) { s.rew = 99; s.rewMax = 99; }
+  G = s;
+  RUN.idx = idx;
+  logs = [];
+  refresh();
+}
+function applyMods(s, mods) {
+  let extraAp = 0, extraHull = 0, extraPulse = 0, extraRew = 0;
+  mods.forEach(id => {
+    if (id === "ap") extraAp++;
+    if (id === "light") s.dashCost = 1;
+    if (id === "plate") extraHull++;
+    if (id === "wide") { extraPulse += 2; s.pulseR = 2; }
+    if (id === "spare") extraRew++;
+    if (id === "shield") s.shield = true;
+  });
+  s.apMax = TUNE.ap + extraAp; s.ap = s.apMax;
+  s.hullMax = TUNE.hull + extraHull; s.hull = s.hullMax;
+  s.pulseMax = TUNE.pulses + extraPulse; s.pulse = s.pulseMax;
+  s.rewMax = TUNE.rewinds + extraRew; s.rew = s.rewMax;
+}
+function carryHull(s) {
+  /* a fresh sector repairs 1 hull as a breather, capped */
+  if (RUN && RUN.sectorHull != null) { s.hull = Math.min(s.hullMax, RUN.sectorHull + 1); }
+  RUN.sectorHull = s.hull;
+}
+function sectorClear() {
+  if (!G || G.done) return;
+  G.done = true; G.clearTurns = G.turn;
+  sfx("clear");
+  if (G.tour) {
+    save.tour = true; put();
+    logLine("good", t("sectorClear"));
+    refresh();
+    setTimeout(() => { G = null; RUN = null; show("menu"); refreshMenu(); }, reduce ? 0 : 520);
+    return;
+  }
+  RUN.cleared++; RUN.turns += G.turn; RUN.hits += G.hits; RUN.sectorHull = G.hull;
+  const sc = scoreSector(G, RUN);
+  RUN.score += sc.pts;
+  renderClear(sc);
+  show("clear");
+}
+function sectorFail() {
+  G.done = true;
+  sfx("fail");
+  RUN.turns += G.turn; RUN.hits += G.hits;
+  if (RUN.drill) { logLine("hit", t("hull0")); beginSector(RUN.idx); carryHull(G); refresh(); return; }
+  RUN.lostTurns += G.turn;
+  if (RUN.retries >= TUNE.retries) { finishRun(false); return; }
+  renderLost();
+  show("lost");
+}
+function renderClear(sc) {
+  $("#cTag").textContent = t("sec") + (G.idx + 1) + " " + secName(G.idx);
+  $("#cTitle").textContent = t("sectorClear");
+  const rows = sc.parts.map(p => '<div class="kv' + (p.pos ? " pos" : "") + (p.neg ? " neg" : "") + '"><span>' + p.label + "</span><b>" + (p.v < 0 ? p.v : "+" + p.v) + "</b></div>");
+  rows.push('<div class="kv"><span>' + t("rMult") + "</span><b>x" + RUN.mult.toFixed(2) + "</b></div>");
+  rows.push('<div class="kv pos"><span>' + t("rTotal") + "</span><b>" + RUN.score + "</b></div>");
+  $("#cBreak").innerHTML = rows.join("");
+  $("#cNext").textContent = RUN.idx >= TUNE.sectors - 1 ? t("rReport") : t("next");
+}
+function renderLost() {
+  $("#lTitle").textContent = t("sectorLost");
+  $("#lTag").textContent = t("hull0");
+  $("#lWhy").innerHTML = t("lostWhy") + " " + t("retriesLeft", Math.max(0, TUNE.retries - RUN.retries));
+  const rows = [
+    '<div class="kv neg"><span>' + t("rRetry") + "</span><b>" + TUNE.scRetry + "</b></div>",
+    '<div class="kv"><span>' + t("rCores") + "</span><b>" + G.cores.filter(c => c.got).length + "/" + G.cores.length + "</b></div>",
+    '<div class="kv pos"><span>' + t("rTotal") + "</span><b>" + Math.max(0, RUN.score) + "</b></div>"
+  ];
+  $("#lBreak").innerHTML = rows.join("");
+  $("#lRetry").textContent = t("retry");
+  $("#lEnd").textContent = t("closeRun");
+}
+function openMod() {
+  const rng = mulberry32(hashStr(RUN.seed + "|u" + RUN.idx + "|" + RUN.mods.length));
+  const pool = MODS.filter(m => RUN.mods.indexOf(m.id) < 0);
+  const opts = [];
+  while (opts.length < 3 && pool.length) opts.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  if (!opts.length) { nextSector(); return; }
+  $("#uTag").textContent = (RUN.idx + 1) + " / " + TUNE.sectors;
+  $("#uTitle").textContent = t("uplink");
+  $("#uLead").textContent = t("lead");
+  $("#uSkip").textContent = t("pickSkip");
+  $("#uList").innerHTML = opts.map((m, i) =>
+    '<button class="mod" data-mod="' + m.id + '"><span class="kb">' + (i + 1) + "</span><span><strong>" +
+    modName(m) + "</strong><s>" + modDesc(m) + "</s></span></button>").join("");
+  $$("#uList .mod").forEach(b => b.addEventListener("click", () => pickMod(b.getAttribute("data-mod"))));
+  show("mod");
+}
+function pickMod(id) {
+  const m = MODS.find(x => x.id === id);
+  if (!m) return;
+  RUN.mods.push(id);
+  if (id === "bonus") RUN.mult = +(RUN.mult + TUNE.multPerBonus).toFixed(4);
+  RUN.score += TUNE.scMod;
+  sfx("promote");
+  logLine("good", t("gotMod", modName(m)));
+  nextSector();
+}
+function skipMod() { RUN.skips++; RUN.score += TUNE.scSkip; nextSector(); }
+function nextSector() {
+  if (RUN.idx >= TUNE.sectors - 1) { finishRun(true); return; }
+  beginSector(RUN.idx + 1);
+  carryHull(G);
+  logLine("", t("logSector", RUN.idx + 1));
+  show("play");
+}
+function finishRun(completed) {
+  RUN.completed = !!completed;
+  RUN.turns += (G && !G.done) ? G.turn : 0;
+  RUN.elapsed = Math.round((Date.now() - RUN.t0) / 1000);
+  overOpen = true;
+  if (RUN.drill && !RUN.tour) logDrill();
+  renderOver();
+  show("over");
+}
+function renderOver() {
+  const r = rank(RUN.score);
+  $("#oTitle").textContent = RUN.completed ? t("runDone") : t("runClosed");
+  $("#oTag").textContent = t("rSeed") + " " + RUN.seed;
+  $("#oRank").textContent = r.name;
+  $("#oScore").textContent = t("best") + " " + RUN.score;
+  $("#oGap").textContent = r.next ? t("gapTo", r.next, r.gap) : t("topRank");
+  $("#oLadder").innerHTML = RANKS.map((x, i) => "<i class='" + (i <= r.i ? "on" : "") + "'>" + rankName(i) + " " + x.s + "</i>").join("");
+  const rows = '<div class="kv pos"><span>' + t("rTotal") + "</span><b>" + RUN.score + "</b></div>" +
+    '<div class="kv"><span>' + t("rSteps") + "</span><b>" + RUN.cleared + "/" + TUNE.sectors + "</b></div>" +
+    '<div class="kv"><span>' + t("rTurnsTotal") + "</span><b>" + RUN.turns + "</b></div>" +
+    '<div class="kv"><span>' + t("rMod") + "</span><b>" + (RUN.mods.length ? RUN.mods.map(id => modName(MODS.find(m => m.id === id))).join(" / ") : "-") + "</b></div>" +
+    '<div class="kv"><span>' + t("rHit") + "</span><b>" + RUN.hits + "</b></div>" +
+    '<div class="kv"><span>' + t("rRetry") + "</span><b>" + RUN.retries + "</b></div>" +
+    '<div class="kv"><span>' + t("rTime") + "</span><b>" + Math.floor(RUN.elapsed / 60) + ":" + String(RUN.elapsed % 60).padStart(2, "0") + "</b></div>" +
+    '<div class="kv"><span>' + t("rSeed") + "</span><b>" + RUN.seed + "</b></div>";
+  $("#oBreak").innerHTML = rows;
+  $("#oNickH").textContent = RUN.drill ? t("notLogged") : t("logHint");
+  $("#oNick").value = save.nick || "";
+  $("#oNick").disabled = !!RUN.drill;
+  $("#oSave").disabled = !!RUN.drill || RUN.logged;
+  $("#oSave").textContent = RUN.logged ? t("alreadyLogged") : t("logRun");
+  $("#oPriv").textContent = t("priv");
+  $("#oAgain").textContent = t("again");
+  $("#oMenu").textContent = t("menu");
+  $("#oBoard").textContent = t("boards");
+  if (RUN.score > save.best && !RUN.drill) {
+    const prev = rankIdx(save.best);
+    save.best = RUN.score; put();
+    if (r.i > prev) setTimeout(() => { sfx("promote"); }, 260);
+  }
+}
+function nickOf() { return (save.nick || "").slice(0, 14); }
+function logDrill() {
+  const row = {
+    n: nickOf() || "DRILL", s: RUN.score, k: RUN.cleared, t: RUN.turns, d: todayKey(), e: RUN.seed,
+    m: RUN.mods.length, h: RUN.hits, c: RUN.completed ? 1 : 0, ts: Date.now()
+  };
+  const arr = save.boards.drill;
+  arr.push(row);
+  arr.sort((a, b) => b.s - a.s);
+  if (arr.length > 20) arr.length = 20;
+  put();
+  return row;
+}
+function logRunNow() {
+  if (!RUN || RUN.drill || RUN.logged) return false;
+  const nmEl = $("#oNick");
+  const nm = String(nmEl && nmEl.value || "").trim().slice(0, 14);
+  if (!nm) { toast(t("nickEmpty")); return false; }
+  save.nick = nm;
+  const row = {
+    n: nm, s: RUN.score, k: RUN.cleared, t: RUN.turns, d: todayKey(), e: RUN.seed,
+    m: RUN.mods.length, h: RUN.hits, c: RUN.completed ? 1 : 0, ts: Date.now()
+  };
+  const B = save.boards;
+  const push = (arr, cmp, cap) => { arr.push(row); arr.sort(cmp); if (arr.length > cap) arr.length = cap; };
+  const byS = (a, b) => b.s - a.s;
+  push(B.best, byS, 20);
+  push(B.deep, (a, b) => b.k - a.k || b.s - a.s, 20);
+  if (RUN.completed) push(B.fast, (a, b) => a.t - b.t || b.s - a.s, 20);
+  const dk = todayKey();
+  if (!B.today[dk]) B.today[dk] = [];
+  push(B.today[dk], byS, 12);
+  if (!B.seed[RUN.seed]) B.seed[RUN.seed] = [];
+  push(B.seed[RUN.seed], byS, 12);
+  RUN.logged = true;
+  put();
+  sfx("promote");
+  toast(t("logged"));
+  renderOver();
+  return true;
+}
+/* ---------------- boards -------------------------------------------------- */
+const TABS = ["best", "deep", "fast", "today", "seed", "drill"];
+let curTab = "best";
+function boardRows(tab) {
+  const B = save.boards;
+  if (tab === "deep") return { rows: B.deep.slice(0, 12), val: "k", det: (r) => r.s + " " + t("thScore") + " · " + r.t + " " + t("thTurns") };
+  if (tab === "fast") return { rows: B.fast.slice(0, 12), val: "t", det: (r) => r.s + " " + t("thScore") + " · " + r.e };
+  if (tab === "today") return { rows: (B.today[todayKey()] || []).slice(0, 12), val: "s", det: (r) => r.e + " · S" + r.k + " · " + r.t + " " + t("thTurns") };
+  if (tab === "seed") { const sd = RUN ? RUN.seed : ""; return { rows: (B.seed[sd] || []).slice(0, 12), val: "s", det: (r) => "S" + r.k + " · " + r.t + " " + t("thTurns") }; }
+  if (tab === "drill") return { rows: B.drill.slice(0, 12), val: "s", det: (r) => "S" + r.k + " · " + r.t + " " + t("thTurns") };
+  return { rows: B.best.slice(0, 12), val: "s", det: (r) => "S" + r.k + " · " + r.t + " " + t("thTurns") + " · " + r.d };
+}
+function renderBoard(tab) {
+  curTab = tab || curTab;
+  $("#bTitle").textContent = t("boards");
+  $("#bTag").textContent = "LOCAL";
+  $("#bTabs").innerHTML = TABS.map(k => '<button class="btn" data-tab="' + k + '" aria-pressed="' +
+    (k === curTab ? "true" : "false") + '">' + t("bTabs")[k] + "</button>").join("");
+  $$("#bTabs .btn").forEach(b => b.addEventListener("click", () => { sfx("ui"); renderBoard(b.getAttribute("data-tab")); }));
+  const d = boardRows(curTab);
+  const vh = curTab === "deep" ? t("thSector") : curTab === "fast" ? t("thTurns") : t("thScore");
+  $("#bHead").innerHTML = "<th style='width:11%'>" + t("thRank") + "</th><th style='width:31%'>" + t("thName") +
+    "</th><th style='width:18%;text-align:right'>" + vh + "</th><th style='width:40%'>" + t("thDetail") + "</th>";
+  if (!d.rows.length) {
+    $("#bBody").innerHTML = "<tr><td colspan='4' style='color:var(--dim)'>" + esc(t("empty")) + "</td></tr>";
+  } else {
+    $("#bBody").innerHTML = d.rows.map((r, i) => "<tr" + (nickOf() && r.n === nickOf() ? " class='me'" : "") +
+      "><td class='n'>" + (i + 1) + "</td><td>" + esc(r.n) + "</td><td class='n'>" + v(r, d.val) +
+      "</td><td>" + esc(String(d.det(r))) + "</td></tr>").join("");
+  }
+  $("#bPriv").textContent = t("bDesc")[curTab] + " " + t("priv");
+}
+function v(r, key) { return r[key] == null ? 0 : r[key]; }
+function esc(s) { return String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]); }
+
+/* ---------------- help + language --------------------------------------- */
+function renderHelp() {
+  $("#hTitle").textContent = t("howto");
+  $("#hBody").innerHTML = t("hRules").map(p => '<p class="rd">' + p + "</p>").join("");
+  $("#hKeys").innerHTML = t("hCtrl").map(r => "<div><kbd>" + esc(r[0]) + "</kbd><span>" + r[1] + "</span></div>").join("");
+}
+function applyLang() {
+  document.documentElement.lang = lang === "tr" ? "tr" : "en";
+  Object.keys(TXT).forEach(id => { const el = document.getElementById(id); if (el) el.textContent = t(TXT[id]); });
+  $("#langBtn").textContent = lang === "tr" ? "TR" : "EN";
+  Object.keys(ALB).forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.setAttribute("aria-label", t(ALB[id]));
+  });
+  $("#soundBtn").setAttribute("aria-pressed", save.mute ? "false" : "true");
+  $("#motionBtn").setAttribute("aria-pressed", reduce ? "true" : "false");
+  $("#mPriv").textContent = t("priv");
+  $("#mRun").innerHTML = t("newRun") + "<i>" + up(t("daily")) + "</i>";
+  $("#mDrill").innerHTML = t("drill") + "<i>" + up(t("practice")) + "</i>";
+  $("#seedIn").placeholder = dailySeed();
+  $("#runNote") && ($("#runNote").textContent = t("runNote"));
+  $("#briefNext").textContent = t("next");
+  $("#briefSkip").textContent = t("skipMenu");
+  $("#oPriv").textContent = t("priv");
+  refreshMenu();
+  renderHelp();
+  renderBoard(curTab);
+  updateBrief();
+  refresh();
+}
+/* ---------------- menu --------------------------------------------------- */
+function refreshMenu() {
+  const r = rank(save.best);
+  $("#mRank").textContent = r.name;
+  $("#mRankLbl").textContent = t("best") + " " + save.best;
+  $("#mGap").textContent = save.best <= 0 ? t("runNote") : (r.next ? t("gapTo", r.next, r.gap) : t("topRank"));
+  $("#mTitle").textContent = "blackline";
+  $("#seedIn").value = "";
+  $("#nickIn").value = save.nick || "";
+  $("#modeChip").textContent = t("modeRun");
+}
+
+/* ---------------- tour --------------------------------------------------- */
+let tourStep = 0;
+function startTour() {
+  tourStep = 0;
+  G = tourSector();
+  G.danger = dangerSet(G);
+  RUN = { seed: "TOUR", drill: true, idx: 0, cleared: 0, score: 0, turns: 0, hits: 0, mods: [], retries: 0, mult: 1, tour: true, t0: Date.now() };
+  logs = [];
+  logLine("", t("logSector", 0));
+  show("tour");
+  updateBrief();
+  refresh();
+}
+function tourSteps() { return t("brief"); }
+function updateBrief() {
+  if (screen !== "tour" || !G || !G.tour) return;
+  const st = tourSteps();
+  const i = clamp(tourStep, 0, st.length - 1);
+  $("#briefStep").textContent = t("briefing") + " " + (i + 1) + "/" + st.length;
+  $("#briefText").textContent = st[i][1];
+  $("#briefNext").textContent = i >= st.length - 1 ? t("finish") : t("next");
+}
+function tourAdvance(kind) {
+  if (!G || !G.tour || screen !== "tour") return;
+  const map = { move: 1, end: 2, dash: 3, core: 4, clear: 5 };
+  const want = map[kind];
+  if (want && tourStep < want) { tourStep = want; if (tourStep > tourSteps().length - 1) tourStep = tourSteps().length - 1; updateBrief(); }
+}
+
+/* ---------------- actions ------------------------------------------------ */
+function doAct(x, y) {
+  if (!G || G.done) return false;
+  if (screen !== "play" && screen !== "tour") return false;
+  const pl = planFor(G, x, y);
+  if (pl.kind === "none") return false;
+  if (pl.kind === "bad") { sfx("deny"); toast(t(pl.why)); return false; }
+  const cost = costOf(G, pl.kind);
+  if (pl.kind === "pulse") {
+    if (G.pulse <= 0 || G.ap < cost) { sfx("deny"); toast(t("pulseNo")); return false; }
+    let n = 0;
+    const list = G.sent.concat(G.seek, G.tur);
+    for (const e of list) if (md(G.player.x, G.player.y, e.x, e.y) <= G.pulseR) { e.stun = TUNE.stun; n++; }
+    G.ap -= cost; G.pulse--;
+    sfx("pulse");
+    logLine(n ? "good" : "", t(n ? "pulseOk" : "pulseNone", n));
+    if (!n) toast(t("pulseNone"));
+    tourAdvance("move");
+    refresh();
+    return true;
+  }
+  if (cost > G.ap) { sfx("deny"); toast(t("noAp")); return false; }
+  G.ap -= cost;
+  G.player.x = x; G.player.y = y;
+  pop[kk(x, y)] = { t: performance.now(), kind: "move" };
+  sfx(pl.kind === "dash" ? "dash" : "step");
+  tourAdvance(pl.kind === "dash" ? "dash" : "move");
+  const c = G.cores.filter(c => !c.got && c.x === x && c.y === y)[0];
+  if (c) {
+    c.got = true;
+    pop[kk(x, y)] = { t: performance.now(), kind: "core" };
+    sfx("core");
+    const got = G.cores.filter(q => q.got).length;
+    logLine("good", t("coreTaken", got, G.cores.length));
+    if (got === G.cores.length) { sfx("gate"); logLine("good", t("gateNow")); }
+    tourAdvance("core");
+  }
+  if (x === G.exit.x && y === G.exit.y) {
+    if (G.cores.every(q => q.got)) { refresh(); sectorClear(); return true; }
+    toast(t("gateLocked"));
+  }
+  if (G.ap <= 0) toast(t("noAp"));
+  refresh();
+  return true;
+}
+function stepDir(dx, dy, dash) {
+  if (!G || G.done) return false;
+  const x = G.player.x + dx * (dash ? 2 : 1), y = G.player.y + dy * (dash ? 2 : 1);
+  return doAct(x, y);
+}
+function endTurn() {
+  if (!G || G.done) return false;
+  G.snap = snapshot(G);
+  anim.sent = G.sent.map(e => ({ x: e.x, y: e.y }));
+  anim.seek = G.seek.map(e => ({ x: e.x, y: e.y }));
+  const r = nextFrame(G, G.player.x, G.player.y, true);
+  anim.t0 = performance.now();
+  anim.dur = reduce ? 0 : TUNE.animSlide;
+  sfx("turn");
+  if (r.hits.length) {
+    const n = Math.min(r.hits.length, TUNE.hitCapTurn);
+    const why = r.hits.indexOf("beam") >= 0 ? "hitBeam" : r.hits.indexOf("seek") >= 0 ? "hitSeek" : "hitTur";
+    if (G.shield && !G.shieldUsed) { G.shieldUsed = true; logLine("good", t("shieldUp")); }
+    else {
+      G.hull -= n; G.hits += n;
+      flashHit(); sfx("hit");
+      logLine("hit", t(why) + " · " + t("hitCap"));
+    }
+  }
+  G.ap = G.apMax;
+  tourAdvance("end");
+  if (G.hull <= 0) {
+    if (G.tour) { G.hull = G.hullMax; logLine("good", t("rewind")); refresh(); return true; }
+    refresh(); sectorFail(); return true;
+  }
+  refresh();
+  return true;
+}
+function doRewind() {
+  if (!G || G.done) return false;
+  if (G.rew <= 0) { sfx("deny"); toast(t("rewindNo")); return false; }
+  if (!G.snap) { sfx("deny"); toast(t("rewindNo")); return false; }
+  restore(G, G.snap);
+  G.snap = null; G.rew--;
+  anim.sent = []; anim.seek = [];
+  sfx("turn");
+  logLine("good", t("rewound"));
+  refresh();
+  return true;
+}
+function doPulseBtn() {
+  if (!G || G.done) return false;
+  if (G.pulse <= 0 || G.ap < costOf(G, "pulse")) { sfx("deny"); toast(t("pulseNo")); return false; }
+  const targets = G.sent.concat(G.seek, G.tur).filter(e => md(G.player.x, G.player.y, e.x, e.y) <= G.pulseR);
+  if (!targets.length) { sfx("deny"); toast(t("pulseNone")); return false; }
+  let best = null, bd = 99;
+  for (const t2 of targets) { const d = md(G.player.x, G.player.y, t2.x, t2.y); if (d < bd) { bd = d; best = t2; } }
+  return doAct(best.x, best.y);
+}
+function abortRun() {
+  if (!RUN || RUN.tour) { G = null; RUN = null; show("menu"); refreshMenu(); return; }
+  if (RUN.cleared > 0 || RUN.score > 0) { RUN.elapsed = Math.round((Date.now() - RUN.t0) / 1000); RUN.completed = false; renderOver(); show("over"); }
+  else { show("menu"); refreshMenu(); }
+  logLine("hit", t("logAbort"));
+}
+
+/* ---------------- input -------------------------------------------------- */
+function cellFromEvent(ev) {
+  if (!G) return null;
+  const r = cv.getBoundingClientRect();
+  const cx = (ev.clientX - r.left) * (lay.size / r.width);
+  const cy = (ev.clientY - r.top) * (lay.size / r.height);
+  const x = Math.floor((cx - lay.ox) / lay.cs), y = Math.floor((cy - lay.oy) / lay.cs);
+  if (!inside(G, x, y)) return null;
+  return [x, y];
+}
+cv.addEventListener("pointerdown", (ev) => {
+  ensureAudio();
+  const c = cellFromEvent(ev);
+  if (!c) return;
+  ev.preventDefault();
+  doAct(c[0], c[1]);
+}, { passive: false });
+const KEYS = {
+  ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
+  w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0], W: [0, -1], S: [0, 1], A: [-1, 0], D: [1, 0]
+};
+window.addEventListener("keydown", (ev) => {
+  const k = ev.key;
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const tag = (document.activeElement && document.activeElement.tagName) || "";
+  const typing = tag === "INPUT";
+  if (!typing && KEYS[k] && (screen === "play" || screen === "tour")) {
+    ensureAudio(); ev.preventDefault();
+    stepDir(KEYS[k][0], KEYS[k][1], ev.shiftKey);
+    return;
+  }
+  if (typing && k !== "Escape") return;
+  switch (k) {
+    case " ": if (screen === "play" || screen === "tour") { ensureAudio(); ev.preventDefault(); endTurn(); } break;
+    case "q": case "Q": if (screen === "play" || screen === "tour") { ensureAudio(); doPulseBtn(); } break;
+    case "r": case "R": if (screen === "play") doRewind(); break;
+    case "b": case "B": if (screen !== "board") { ensureAudio(); renderBoard(curTab); show("board"); } else back(); break;
+    case "h": case "H": case "?": if (screen !== "help") { renderHelp(); show("help"); } else back(); break;
+    case "l": case "L": setLang(lang === "en" ? "tr" : "en"); break;
+    case "m": case "M": setMute(!save.mute); break;
+    case "v": case "V": setReduce(!reduce); break;
+    case "Escape": back(); break;
+    case "Enter": if (screen === "menu") { ensureAudio(); newRun(dailySeed(), false); } break;
+    case "1": case "2": case "3":
+      if (screen === "mod") { const b = $$("#uList .mod")[+k - 1]; if (b) b.click(); }
+      break;
+  }
+});
+let overOpen = false;
+function back() {
+  if (screen === "help" || screen === "board") {
+    if (overOpen) show("over");
+    else if (RUN && RUN.tour) show("tour");
+    else if (G && !G.done) show("play");
+    else { show("menu"); refreshMenu(); }
+    return;
+  }
+  if (screen === "over") { overOpen = false; show("menu"); refreshMenu(); return; }
+  if (screen === "pause") { show("play"); return; }
+  if (screen === "play") { renderPause(); show("pause"); return; }
+  if (screen === "clear") { $("#cNext").click(); return; }
+  if (screen === "tour") { save.tour = true; put(); show("menu"); refreshMenu(); return; }
+  if (screen === "lost") { /* retry or close: a deliberate choice, never an accidental Escape */ }
+}
+function renderPause() {
+  $("#pTitle").textContent = t("sec") + (G ? G.idx + 1 : 1) + " " + secName(G ? G.idx : 0);
+  $("#pScore").textContent = RUN ? RUN.score : 0;
+  $("#pRank").textContent = rank(RUN ? RUN.score : 0).name;
+  $("#pResume").textContent = t("back");
+  $("#pHelp").textContent = t("howto");
+  $("#pAbort").textContent = t("abort");
+  $("#pPriv").textContent = t("priv");
+}
+
+/* ---------------- settings ---------------------------------------------- */
+function setMute(m) {
+  save.mute = !!m; put();
+  $("#soundBtn").textContent = m ? "MUT" : "SND";
+  $("#soundBtn").setAttribute("aria-pressed", m ? "false" : "true");
+  if (!m) { ensureAudio(); sfx("ui"); }
+  toast(m ? t("soundOff") : t("soundOn"));
+}
+function setReduce(on) {
+  reduce = !!on;
+  save.rm = reduce; put();
+  document.body.classList.toggle("rm", reduce);
+  $("#motionBtn").textContent = reduce ? "RED" : "MOT";
+  $("#motionBtn").setAttribute("aria-pressed", reduce ? "true" : "false");
+  anim.dur = 0;
+  toast(reduce ? t("motionOff") : t("motionOn"));
+  requestDraw();
+}
+function setLang(l) {
+  lang = l === "tr" ? "tr" : "en";
+  save.lang = lang; put();
+  applyLang();
+  toast(t("langNow"));
+}
+function ensureAudio() {
+  const c = actx();
+  if (c && c.state === "suspended") c.resume().catch(() => {});
+}
+
+/* ---------------- wiring ------------------------------------------------- */
+$("#langBtn").addEventListener("click", () => { ensureAudio(); setLang(lang === "en" ? "tr" : "en"); });
+$("#soundBtn").addEventListener("click", () => { ensureAudio(); setMute(!save.mute); });
+$("#motionBtn").addEventListener("click", () => { ensureAudio(); setReduce(!reduce); });
+$("#helpBtn").addEventListener("click", () => { ensureAudio(); renderHelp(); show("help"); });
+$("#boardBtn").addEventListener("click", () => { ensureAudio(); renderBoard(curTab); show("board"); });
+$("#mRun").addEventListener("click", () => { ensureAudio(); newRun(dailySeed(), false); });
+$("#mDrill").addEventListener("click", () => { ensureAudio(); newRun(RUN && RUN.seed ? RUN.seed : randSeed(), true); });
+$("#mBoard").addEventListener("click", () => { sfx("ui"); renderBoard(curTab); show("board"); });
+$("#mTour").addEventListener("click", () => { sfx("ui"); startTour(); });
+$("#hTour").addEventListener("click", () => { sfx("ui"); startTour(); });
+$("#seedRoll").addEventListener("click", () => { sfx("ui"); $("#seedIn").value = randSeed(); });
+$("#seedGo").addEventListener("click", () => {
+  ensureAudio();
+  const s = ($("#seedIn").value || dailySeed()).trim().toUpperCase().slice(0, 7) || dailySeed();
+  newRun(s, false);
+});
+$("#nickGo").addEventListener("click", () => {
+  const el = $("#nickIn"), nm = String(el.value || "").trim().slice(0, 14);
+  if (!nm) { toast(t("nickEmpty")); return; }
+  save.nick = nm; put(); el.value = nm;
+  toast(t("nickSet", nm)); refreshMenu(); renderBoard(curTab);
+});
+$("#endBtn").addEventListener("click", () => { ensureAudio(); endTurn(); });
+$("#pulseBtn").addEventListener("click", () => { ensureAudio(); doPulseBtn(); });
+$("#rewindBtn").addEventListener("click", () => { ensureAudio(); doRewind(); });
+$("#stopBtn").addEventListener("click", () => { sfx("ui"); if (screen === "pause") show("play"); else { renderPause(); show("pause"); } });
+$("#briefNext").addEventListener("click", () => { sfx("ui"); const n = tourSteps().length; if (tourStep >= n - 1) { save.tour = true; put(); show("menu"); refreshMenu(); } else { tourStep++; updateBrief(); } });
+$("#briefSkip").addEventListener("click", () => { save.tour = true; put(); G = null; RUN = null; show("menu"); refreshMenu(); });
+$("#cNext").addEventListener("click", () => {
+  sfx("ui");
+  if (RUN.idx >= TUNE.sectors - 1) finishRun(true); else openMod();
+});
+$("#lRetry").addEventListener("click", () => {
+  sfx("ui");
+  if (RUN.retries >= TUNE.retries) { finishRun(false); return; }
+  RUN.retries++;
+  RUN.score = Math.max(0, RUN.score + TUNE.scRetry);
+  beginSector(RUN.idx);
+  logLine("hit", t("retry"));
+  show("play");
+});
+$("#lEnd").addEventListener("click", () => { sfx("ui"); finishRun(false); });
+$("#uSkip").addEventListener("click", () => { sfx("ui"); skipMod(); });
+$("#oSave").addEventListener("click", () => { logRunNow(); });
+$("#oAgain").addEventListener("click", () => { newRun(RUN && RUN.drill ? randSeed() : dailySeed(), false); });
+$("#oMenu").addEventListener("click", () => { show("menu"); refreshMenu(); });
+$("#oBoard").addEventListener("click", () => { renderBoard(curTab); show("board"); });
+$("#bClose").addEventListener("click", () => {
+  sfx("ui");
+  if (overOpen) show("over");
+  else if (G && !G.done) show(G.tour ? "tour" : "play");
+  else { show("menu"); refreshMenu(); }
+});
+let wipeArm = 0;
+$("#bWipe").addEventListener("click", () => {
+  if (!wipeArm) { wipeArm = 1; $("#bWipe").textContent = t("confirmWipe"); setTimeout(() => { wipeArm = 0; $("#bWipe").textContent = t("erase all"); }, 2600); return; }
+  wipeArm = 0;
+  save.boards = emptySave().boards; save.best = 0; put();
+  renderBoard(curTab); refreshMenu(); toast(t("erased"));
+});
+$("#hClose").addEventListener("click", () => { sfx("ui"); back(); });
+const pauseHTML = '<div class="scr" id="scr-pause" role="dialog" aria-label="Paused"><div class="card">' +
+  '<div class="stripe" aria-hidden="true"></div><div class="hd"><h2 id="pTitle">paused</h2>' +
+  '<span class="tag" id="pTag">BLACKLINE</span></div><div class="bd stack">' +
+  '<div class="rankbox"><em id="pScore">0</em><span id="pRank"></span></div>' +
+  '<div class="row"><button class="btn go big" id="pResume">resume</button>' +
+  '<button class="btn big" id="pHelp">how to play</button>' +
+  '<button class="btn big warn" id="pAbort">abort</button></div>' +
+  '<div class="privacy" id="pPriv"></div></div></div></div>';
+document.querySelector("#scr-menu").insertAdjacentHTML("beforebegin", pauseHTML);
+$("#pResume").addEventListener("click", () => { sfx("ui"); show("play"); });
+$("#pHelp").addEventListener("click", () => { renderHelp(); show("help"); });
+$("#pAbort").addEventListener("click", () => { sfx("ui"); abortRun(); });
+
+/* ---------------- boot --------------------------------------------------- */
+function boot() {
+  put(); /* one key from the first frame, so the storage footprint is auditable */
+  reduce = !!save.rm || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  document.body.classList.toggle("rm", reduce);
+  $("#motionBtn").textContent = reduce ? "RED" : "MOT";
+  $("#motionBtn").setAttribute("aria-pressed", reduce ? "true" : "false");
+  $("#soundBtn").textContent = save.mute ? "MUT" : "SND";
+  $("#soundBtn").setAttribute("aria-pressed", save.mute ? "false" : "true");
+  $("#langBtn").textContent = lang === "tr" ? "TR" : "EN";
+  applyLang();
+  layout();
+  if (!save.tour) { startTour(); }
+  else { G = null; RUN = null; show("menu"); refreshMenu(); }
+}
+window.addEventListener("resize", () => { layout(); });
+if (window.ResizeObserver) { try { new ResizeObserver(() => layout()).observe($("#fieldBox")); } catch (e) {} }
+boot();
+
+/* ---------------- test surface (used by tools/test-blackline.cjs) -------- */
+window.__game = {
+  version: VERSION,
+  tune: () => TUNE,
+  ranks: RANKS,
+  mods: MODS,
+  secs: SECS,
+  mode: () => screen,
+  lang: () => lang,
+  state: () => G,
+  run: () => RUN,
+  rank: (s) => rank(s),
+  danger: () => (G ? Array.from(G.danger || []) : []),
+  dangerAt: (x, y) => !!(G && G.danger && G.danger.has(kk(x, y))),
+  cell: (x, y) => {
+    if (!G) return { in: false, wall: true, walk: false, unit: 0, core: 0, exit: 0 };
+    const o = inside(G, x, y);
+    const wall = o ? isWall(G, x, y) : true;
+    const unit = o ? (!!at(G.sent, x, y) || !!at(G.seek, x, y) || !!at(G.tur, x, y)) : true;
+    return {
+      in: o, wall: wall, unit: unit ? 1 : 0, walk: o && !wall && !unit,
+      core: o && G.cores.some(c => !c.got && c.x === x && c.y === y) ? 1 : 0,
+      exit: o && G.exit.x === x && G.exit.y === y ? 1 : 0
+    };
+  },
+  view: () => G && {
+    w: G.w, h: G.h, idx: G.idx, turn: G.turn, par: G.par, ap: G.ap, apMax: G.apMax, hull: G.hull,
+    hullMax: G.hullMax, pulse: G.pulse, rew: G.rew, hits: G.hits, done: G.done, tour: !!G.tour,
+    open: G.cores.every(c => c.got), player: [G.player.x, G.player.y], exit: [G.exit.x, G.exit.y],
+    cores: G.cores.map(c => [c.x, c.y, c.got ? 1 : 0]),
+    sent: G.sent.map(e => ({ x: e.x, y: e.y, range: e.range, len: e.cells.length, stun: e.stun })),
+    seek: G.seek.map(e => ({ x: e.x, y: e.y, stun: e.stun })),
+    tur: G.tur.map(e => ({ x: e.x, y: e.y, axis: e.axis, on: e.on, stun: e.stun })),
+    danger: Array.from(G.danger || []), seed: RUN ? RUN.seed : G.seed, dash: G.dashCost, pR: G.pulseR
+  },
+  sector: () => G,
+  cfg: (i) => SECS[i],
+  frame: (x, y) => (G ? nextFrame(G, x, y, false) : null),
+  plan: (x, y) => (G ? planFor(G, x, y) : { kind: "none" }),
+  act: (x, y) => doAct(x, y),
+  key: (d, dash) => {
+    const m = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] }[d];
+    return m ? stepDir(m[0], m[1], !!dash) : false;
+  },
+  end: () => endTurn(),
+  pulse: () => doPulseBtn(),
+  rewind: () => doRewind(),
+  newRun: (seed, drill) => newRun(seed || "TEST1", !!drill),
+  tour: () => startTour(),
+  goto: (s) => show(s),
+  enter: (s) => {
+    if (s === "tour") return startTour();
+    if (s === "menu") { G = null; RUN = null; show("menu"); refreshMenu(); return; }
+    if (s === "board") { renderBoard(curTab); return show("board"); }
+    if (s === "help") { renderHelp(); return show("help"); }
+    if (!G || G.done) newRun("ENTER" + Math.floor(Math.random() * 9999), false);
+    if (s === "play") return show("play");
+    if (s === "pause") { renderPause(); return show("pause"); }
+    if (s === "clear") { show("play"); sectorClear(); return; }
+    if (s === "lost") { show("play"); G.hull = 0; sectorFail(); return; }
+    if (s === "mod") { show("play"); if (!G.done) sectorClear(); openMod(); return; }
+    if (s === "over") { show("play"); finishRun(true); return; }
+  },
+  audio: () => AC,
+  i18nParity: () => {
+    const miss = [];
+    const walk = (a, b, path) => {
+      Object.keys(a).forEach(k => {
+        const va = a[k], vb = b[k];
+        if (vb === undefined) { miss.push(path + k); return; }
+        if (Array.isArray(va)) { if (!Array.isArray(vb) || vb.length !== va.length) miss.push(path + k + "[]"); return; }
+        if (va && typeof va === "object") walk(va, vb, path + k + ".");
+      });
+    };
+    walk(L.en, L.tr, "");
+    Object.keys(L.tr).forEach(k => { if (L.en[k] === undefined) miss.push("en." + k); });
+    return miss;
+  },
+  setLang: (l) => setLang(l),
+  setMute: (m) => setMute(m),
+  setReduce: (r) => setReduce(r),
+  board: (tab) => { renderBoard(tab || curTab); show("board"); },
+  boardRows: (tab) => boardRows(tab || curTab).rows,
+  save: () => save,
+  keyName: () => KEY,
+  geom: () => ({ size: lay.size, cs: lay.cs, ox: lay.ox, oy: lay.oy, dpr: lay.dpr, cell: (x, y) => [lay.ox + x * lay.cs, lay.oy + y * lay.cs] }),
+  score: () => (RUN ? RUN.score : 0),
+  clear: () => sectorClear(),
+  fail: () => sectorFail(),
+  finish: (c) => finishRun(c !== false),
+  logRun: (name) => { if (name != null) $("#oNick").value = name; return logRunNow(); },
+  freeBot: () => {
+    /* returns the reachable safe tiles for the planner in the harness */
+    if (!G) return null;
+    const dz = G.danger || new Set();
+    const out = [];
+    for (const [x, y] of freeCells(G)) if (!blocked(G, x, y) && !dz.has(kk(x, y))) out.push([x, y]);
+    return { free: out, player: [G.player.x, G.player.y], ap: G.ap, exit: [G.exit.x, G.exit.y], cores: G.cores.map(c => [c.x, c.y, c.got]) };
+  },
+  fps: 0
+};
+</script>
+</body>
+</html>
