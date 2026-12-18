@@ -71,6 +71,7 @@ canvas{display:block;width:100%;height:auto;touch-action:manipulation}
 .btn.warn{background:var(--panel)}
 .btn[disabled]{opacity:.4;cursor:not-allowed;box-shadow:none}
 .btn i{font-style:normal;font-family:var(--mono);color:var(--dim);margin-left:6px}
+a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 #log{border-left:4px solid var(--ink);background:var(--panel);padding:6px 8px;min-height:66px;
   display:flex;flex-direction:column;gap:3px;font-size:11.5px;font-weight:600}
 #log div{display:flex;gap:6px;align-items:baseline}
@@ -225,6 +226,7 @@ body.rm *{transition:none!important;animation:none!important}
       <div class="row">
         <button class="btn big" id="mBoard">boards</button>
         <button class="btn big" id="mTour">briefing</button>
+        <button class="btn big" id="mSupport">support</button>
       </div>
       <div class="privacy" id="runNote"></div>
       <h3 class="mk" id="mSeedH">seed</h3>
@@ -329,6 +331,22 @@ body.rm *{transition:none!important;animation:none!important}
   </div>
 </div>
 
+<div class="scr" id="scr-support" role="dialog" aria-label="Support the studio">
+  <div class="card">
+    <div class="stripe" aria-hidden="true"></div>
+    <div class="hd"><h2 id="sTitle">support the studio</h2><span class="tag">BLACKLINE</span></div>
+    <div class="bd stack">
+      <p class="rd" id="sBody"></p>
+      <div class="row">
+        <a class="btn go big" id="sLink" href="https://engincanklmci.itch.io/blackline"
+           target="_blank" rel="noopener noreferrer">Open the itch.io page</a>
+        <button class="btn big" id="sBack">back</button>
+      </div>
+      <div class="privacy" id="sNote"></div>
+    </div>
+  </div>
+</div>
+
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 "use strict";
@@ -396,9 +414,17 @@ const L = {
     aRail: "Run status", aLog: "Event feed", aActs: "Turn actions", aTabs: "Board view",
     aMenu: "Main menu", aClear: "Sector report", aLost: "Sector lost", aMod: "Uplink reward",
     aOver: "Run report", aBoardDlg: "Leaderboards", aHelpDlg: "How to play", aPause: "Paused",
+    aSupport: "Support the studio",
     // menu
     newRun: "new run", daily: "daily", drill: "drill", practice: "practice", briefing: "briefing",
     runNote: "A run uses today's seed so the daily board is fair. Drill never gets logged.",
+    // support screen
+    supportBtn: "Support", supTitle: "Support the studio",
+    supBody: "Upstate Interactive is one person making small games that run offline and ask for " +
+             "nothing. If BLACKLINE gave you a good minute, a tip on the itch.io page pays for the " +
+             "next one — name your own price, including nothing.",
+    supLink: "Open the itch.io page",
+    supNote: "Opens in your browser · the game itself never connects",
     // briefing steps
     brief: [
       ["move", "Tap the hi-vis tile next to the probe. That is one step and it costs 1 action point."],
@@ -467,10 +493,10 @@ const L = {
       "not a punishment.",
       "<b>Difficulty ramps inside the run.</b> Sector one has a single slow sentry and two cores. There is " +
       "no hard mode to select by accident.",
-      "Made in Istanbul by one person as <b>Upstate Interactive</b>. Design, code, art direction and tuning: " +
-      "Engincan Kelemci. Development was AI-assisted for boilerplate and test passes; the design and every " +
-      "tuning call are human. Every visual is drawn on canvas and every sound is synthesised at runtime, so " +
-      "this build contains no AI-generated images, audio or other downloaded media."
+      "<b>Upstate Interactive</b> — design, code, art direction and tuning: Engincan Kelemci. Development " +
+      "was AI-assisted for boilerplate and test passes; the design and every tuning call are human. Every " +
+      "visual is drawn on canvas and every sound is synthesised at runtime, so this build contains no " +
+      "AI-generated images, audio or other downloaded media."
     ],
     hCtrl: [
       ["arrows / WASD", "step one tile (1 action)"],
@@ -507,8 +533,15 @@ const L = {
     aRail: "Koşu durumu", aLog: "Olay akışı", aActs: "Tur eylemleri", aTabs: "Tablo görünümü",
     aMenu: "Ana menü", aClear: "Sektör raporu", aLost: "Sektör kaybedildi", aMod: "Aktarım ödülü",
     aOver: "Koşu raporu", aBoardDlg: "Sıralamalar", aHelpDlg: "Nasıl oynanır", aPause: "Duraklatıldı",
+    aSupport: "Stüdyoyu destekle",
     newRun: "yeni koşu", daily: "günlük", drill: "prova", practice: "alıştırma", briefing: "brifing",
     runNote: "Koşu günün tohumunu kullanır, böylece günlük tablo adil olur. Prova hiçbir tabloya yazılmaz.",
+    supportBtn: "Destekle", supTitle: "Stüdyoyu destekle",
+    supBody: "Upstate Interactive, çevrimdışı çalışan ve hiçbir şey istemeyen küçük oyunlar yapan tek " +
+             "bir kişi. BLACKLINE sana iyi bir dakika yaşattıysa, itch.io sayfasındaki bahşiş bir " +
+             "sonrakini getirir — fiyatı sen söylersin, sıfır da olur.",
+    supLink: "itch.io sayfasını aç",
+    supNote: "Tarayıcında açılır · oyunun kendisi hiçbir yere bağlanmaz",
     brief: [
       ["move", "Sondajın yanındaki flüoresan kareye dokun. Bu bir adım ve 1 eylem puanı yer."],
       ["look", "Kırmızı tarama, turun sonunda o karenin seni yaktığı demek. Orada durmaya zorlanmazsın — resim kuralın kendisi."],
@@ -569,11 +602,10 @@ const L = {
       "yeniden başlar — koşu kapanmadan önce <b>2 yenileme</b> hakkın var. Sektör kaybetmek ceza değil ders.",
       "<b>Zorluk koşunun içinde artar.</b> Birinci sektörde tek, yavaş bir bekçi ve iki çekirdek var. " +
       "Yanlışlıkla seçeceğin bir zor mod yok.",
-      "İstanbul'da tek kişi tarafından, <b>Upstate Interactive</b> olarak yapıldı. Tasarım, kod, sanat " +
-      "yönetimi ve ayarlar: Engincan Kelemci. Geliştirme sırasında kalıp kod ve test aşamalarında yapay " +
-      "zeka desteği alındı; tasarım ve her ayar kararı insana ait. Tüm görseller canvas üzerine çizilir, " +
-      "tüm sesler çalışma anında sentezlenir — bu yapıda yapay zekâyla üretilmiş görsel, ses veya indirilen " +
-      "başka bir medya yok."
+      "<b>Upstate Interactive</b> — tasarım, kod, sanat yönetimi ve ayarlar: Engincan Kelemci. Geliştirme " +
+      "sırasında kalıp kod ve test aşamalarında yapay zeka desteği alındı; tasarım ve her ayar kararı insana " +
+      "ait. Tüm görseller canvas üzerine çizilir, tüm sesler çalışma anında sentezlenir — bu yapıda " +
+      "yapay zekâyla üretilmiş görsel, ses veya indirilen başka bir medya yok."
     ],
     hCtrl: [
       ["oklar / WASD", "bir kare adım (1 eylem)"],
@@ -1188,7 +1220,9 @@ const TXT = {
   mDrill: "drill", mBoard: "boards", mTour: "briefing", seedGo: "runSeed", seedRoll: "roll",
   nickGo: "save", cNext: "next", endBtn: "endTurn", pulseBtn: "pulse", rewindBtn: "rewind",
   stopBtn: "abort", apLbl: "action", intLbl: "hull", coreLbl: "cores", turnLbl: "turn",
-  seedL: "seed", nickL: "nickname", oNickL: "nickname"
+  seedL: "seed", nickL: "nickname", oNickL: "nickname",
+  mSupport: "supportBtn", sTitle: "supTitle", sBody: "supBody", sLink: "supLink",
+  sNote: "supNote", sBack: "back"
 };
 /* aria-labels follow the language too, not just the visible text */
 const ALB = {
@@ -1196,6 +1230,7 @@ const ALB = {
   cv: "aGrid", rail: "aRail", log: "aLog", acts: "aActs", bTabs: "aTabs",
   "scr-menu": "aMenu", "scr-clear": "aClear", "scr-lost": "aLost", "scr-mod": "aMod",
   "scr-over": "aOver", "scr-board": "aBoardDlg", "scr-help": "aHelpDlg", "scr-pause": "aPause",
+  "scr-support": "aSupport",
   seedIn: "seed", nickIn: "nickname", oNick: "nickname"
 };
 let logs = [];
@@ -1230,7 +1265,7 @@ function show(name) {
   $("#stopBtn").hidden = !(name === "play" || name === "pause");
   const focusable = name === "menu" ? "#mRun" : name === "over" ? "#oNick" : name === "clear" ? "#cNext"
     : name === "lost" ? "#lRetry" : name === "mod" ? ".mod" : name === "board" ? "#bTabs .btn"
-      : name === "help" ? "#hClose" : name === "pause" ? "#pResume" : null;
+      : name === "help" ? "#hClose" : name === "pause" ? "#pResume" : name === "support" ? "#sLink" : null;
   if (focusable && name !== "play") { const el = $(focusable); if (el && el.focus) setTimeout(() => el.focus(), 30); }
   requestDraw();
 }
@@ -1762,6 +1797,7 @@ function back() {
     return;
   }
   if (screen === "over") { overOpen = false; show("menu"); refreshMenu(); return; }
+  if (screen === "support") { show("menu"); refreshMenu(); return; }
   if (screen === "pause") { show("play"); return; }
   if (screen === "play") { renderPause(); show("pause"); return; }
   if (screen === "clear") { $("#cNext").click(); return; }
@@ -1869,6 +1905,8 @@ $("#bWipe").addEventListener("click", () => {
   renderBoard(curTab); refreshMenu(); toast(t("erased"));
 });
 $("#hClose").addEventListener("click", () => { sfx("ui"); back(); });
+$("#mSupport").addEventListener("click", () => { sfx("ui"); show("support"); });
+$("#sBack").addEventListener("click", () => { sfx("ui"); back(); });
 const pauseHTML = '<div class="scr" id="scr-pause" role="dialog" aria-label="Paused"><div class="card">' +
   '<div class="stripe" aria-hidden="true"></div><div class="hd"><h2 id="pTitle">paused</h2>' +
   '<span class="tag" id="pTag">BLACKLINE</span></div><div class="bd stack">' +
@@ -1956,6 +1994,7 @@ window.__game = {
     if (s === "menu") { G = null; RUN = null; show("menu"); refreshMenu(); return; }
     if (s === "board") { renderBoard(curTab); return show("board"); }
     if (s === "help") { renderHelp(); return show("help"); }
+    if (s === "support") return show("support");
     if (!G || G.done) newRun("ENTER" + Math.floor(Math.random() * 9999), false);
     if (s === "play") return show("play");
     if (s === "pause") { renderPause(); return show("pause"); }

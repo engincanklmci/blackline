@@ -46,7 +46,7 @@ const VIEWPORTS = [
   { name: "desktop-1280x800", w: 1280, h: 800, dpr: 1, touch: false },
   { name: "desktop-1440x900", w: 1440, h: 900, dpr: 1, touch: false }
 ];
-const SCREENS = ["tour", "menu", "play", "pause", "clear", "lost", "mod", "over", "board", "help"];
+const SCREENS = ["tour", "menu", "play", "pause", "clear", "lost", "mod", "over", "board", "help", "support"];
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 let P = 0; const F = [];
 function ok(cond, label, extra) {
@@ -59,8 +59,14 @@ const say = (...a) => console.log("  " + a.join(" "));
 /* ===================== static purity, no browser needed ================== */
 function staticGates() {
   console.log("\n[static] file purity");
-  ok(RAW.indexOf("http://") < 0 && RAW.indexOf("https://") < 0, "no http/https anywhere in the file",
-    (RAW.match(/https?:\/\/\S{0,40}/g) || []).slice(0, 3));
+  /* Zero network still holds: the file loads nothing from the net. The one URL it may carry is
+     the donation link, and only as an <a href> the player activates — never a src/srcset/poster. */
+  const ITCH = "https://engincanklmci.itch.io/blackline";
+  const urls = (RAW.match(/https?:\/\/[^\s"']+/g) || []).filter(u => u !== ITCH);
+  ok(urls.length === 0, "no http/https in the file except the itch.io donation href", urls.slice(0, 3));
+  ok(/<a[^>]+href="https:\/\/engincanklmci\.itch\.io\/blackline"[^>]+target="_blank"[^>]+rel="noopener noreferrer"/.test(RAW),
+    "donation link is an anchor with target=_blank rel=noopener noreferrer");
+  ok(!/(?:src|srcset|poster|action)\s*=\s*["'][^"']*itch\.io/i.test(RAW), "donation link never sits in a resource attribute");
   ok(!/<link[^>]+href/i.test(RAW), "no external stylesheet link");
   ok(!/@font-face/i.test(RAW), "no web font declaration");
   ok(!/fetch\(|XMLHttpRequest|EventSource|navigator\.sendBeacon/i.test(RAW), "no network API in source");
@@ -306,7 +312,7 @@ return 1;`;
     const floor = await ev(`
       /* walk every screen and take the smallest visible control */
       var g=window.__game, min=1e9, worst='', seen=[];
-      var list=['tour','menu','play','pause','clear','lost','mod','over','board','help'];
+      var list=['tour','menu','play','pause','clear','lost','mod','over','board','help','support'];
       for(var i=0;i<list.length;i++){
         g.enter(list[i]);
         var els=document.querySelectorAll('button,input');
