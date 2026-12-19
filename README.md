@@ -177,12 +177,12 @@ site's storage resets the game completely.
 rather than appearance:
 
 ```bash
-node tools/test-blackline.cjs        # 904 assertions
+node tools/test-blackline.cjs        # 946 assertions
 ONLY=desktop node tools/test-blackline.cjs
 SHOTS=1 node tools/test-blackline.cjs # writes PNGs to the temp shot dir
 ```
 
-Latest run on this file: **904 PASS / 0 FAIL, exit 0, 0 page exceptions.** What that actually covers:
+Latest run on this file (2026-12-19): **946 PASS / 0 FAIL, exit 0, 0 page exceptions.** What that actually covers:
 
 - **Ten viewports** — 320×600, 360×740, 390×844, 412×915, 844×390, 740×360, 768×1024, 1024×768,
   1280×800, 1440×900 — each one checked for horizontal overflow on *every* screen (menu, play, tour,
@@ -205,7 +205,7 @@ Latest run on this file: **904 PASS / 0 FAIL, exit 0, 0 page exceptions.** What 
 
 ```
 blackline/
-├── index.html        the entire game (markup + CSS + JS, 1,998 lines / 101,705 bytes / 31,226 gzipped)
+├── index.html        the entire game (markup + CSS + JS, 2,046 lines / 104,797 bytes / 32,105 gzipped)
 ├── DESIGN.md         the design contract: every tuning knob and why it is that number
 ├── docs/             screenshots used by this README
 ├── tools/            the headless-Chrome assertion harness
